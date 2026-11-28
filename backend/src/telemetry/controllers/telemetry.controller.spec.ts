@@ -11,8 +11,6 @@ import request from 'supertest';
 
 import { type TypeId } from '@devpulse/lib';
 
-import { type GetIntegrationTodayResponseDto } from '../../analytics/dto/response/get-integration-today-response.dto';
-import { IntegrationsAnalyticsService } from '../../analytics/services/integrations-analytics.service';
 import { ApiKeyGuard } from '../../api-keys/guards/api-key.guard';
 import { ScopesGuard } from '../../api-keys/guards/scopes.guard';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -78,21 +76,6 @@ describe('TelemetryController (Integration)', () => {
     ),
   };
 
-  const mockTodaySummary: GetIntegrationTodayResponseDto = {
-    date: '2026-03-30',
-    timezone: 'Europe/Warsaw',
-    currency: 'USD',
-    totalActiveSeconds: 7200,
-    formattedTime: '2h 0m',
-    totalEarnedMoney: 120,
-    averageFocusScore: 85,
-    sessionsCount: 3,
-  };
-
-  const mockIntegrationsService = {
-    getTodaySummary: jest.fn(() => Promise.resolve(mockTodaySummary)),
-  };
-
   const mockSessionsQuery = {
     leftJoinAndSelect: jest.fn(),
     where: jest.fn(),
@@ -119,10 +102,6 @@ describe('TelemetryController (Integration)', () => {
         {
           provide: TelemetryQueue,
           useValue: mockTelemetryQueue,
-        },
-        {
-          provide: IntegrationsAnalyticsService,
-          useValue: mockIntegrationsService,
         },
         {
           provide: getRepositoryToken(WorkSession),
@@ -210,19 +189,6 @@ describe('TelemetryController (Integration)', () => {
       batchPayload.events,
       batchPayload.batchId,
     );
-  });
-
-  it('should return today metrics for VS Code extension', async () => {
-    const response = await request(getHttpServer(app))
-      .get('/telemetry/today')
-      .set('x-api-key', 'valid-api-key');
-
-    const body = response.body as GetIntegrationTodayResponseDto;
-
-    expect(response.status).toBe(200);
-    expect(body.totalActiveSeconds).toBe(7200);
-    expect(body.averageFocusScore).toBe(85);
-    expect(body.sessionsCount).toBe(3);
   });
 
   it('should return work sessions for authenticated user', async () => {
