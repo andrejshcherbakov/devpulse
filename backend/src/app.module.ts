@@ -12,6 +12,7 @@ import { ApiKey } from './api-keys/entities/api-key.entity';
 import { AuthModule } from './auth/auth.module';
 import { EmailModule } from './email/email.module';
 import { HealthModule } from './health/health.module';
+import { IntegrationsModule } from './integrations/integrations.module';
 import { Project } from './projects/entities/project.entity';
 import { ProjectsModule } from './projects/projects.module';
 import { RealtimeModule } from './realtime/realtime.module';
@@ -77,6 +78,7 @@ const throttlerProvider: Provider = {
     TelemetryModule,
     ProjectsModule,
     AnalyticsModule,
+    IntegrationsModule,
     EmailModule,
     WorklogModule,
   ],

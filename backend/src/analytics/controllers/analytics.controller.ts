@@ -15,8 +15,6 @@ import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@ne
 import type { Response } from 'express';
 import type { Observable } from 'rxjs';
 
-import { type PipelineHealth } from '@devpulse/lib';
-
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { type AuthenticatedUser } from '../../auth/interfaces/jwt-payload.interface';
@@ -163,11 +161,5 @@ export class AnalyticsController {
     @Query() query: GetAnalyticsRangeRequestDto,
   ): Promise<GetIntegrationAiRoiResponseDto> {
     return this.integrationsService.getAiRoiMetrics(user.id, query);
-  }
-
-  @Get('pipeline-health')
-  @ApiOperation({ summary: 'Real-time status of telemetry pipeline components' })
-  public async getPipelineHealth(@CurrentUser() user: AuthenticatedUser): Promise<PipelineHealth> {
-    return this.analyticsService.getPipelineHealth(user.id);
   }
 }
