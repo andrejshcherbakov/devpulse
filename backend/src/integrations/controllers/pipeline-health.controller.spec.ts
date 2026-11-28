@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
 import { type AuthenticatedUser } from '../../auth/interfaces/jwt-payload.interface';
-import { PipelineHealthService } from '../services/pipeline-health.service';
+import { type PipelineHealthService } from '../services/pipeline-health.service';
 
 import { PipelineHealthController } from './pipeline-health.controller';
 
