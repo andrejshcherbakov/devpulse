@@ -527,6 +527,9 @@ export const POLISH_TRANSLATIONS: Record<string, string> = {
   'The documentation is generated from the live DevPulse OpenAPI specification. Check that the backend is reachable, then try again.':
     'Dokumentacja jest generowana z aktualnej specyfikacji OpenAPI DevPulse. Sprawdź połączenie z backendem i spróbuj ponownie.',
   'Try again': 'Spróbuj ponownie',
+  'Dashboard is temporarily unavailable': 'Panel jest chwilowo niedostępny',
+  'Your session is still active. The server could not be reached or is receiving too many requests. Please try again.':
+    'Twoja sesja jest nadal aktywna. Nie udało się połączyć z serwerem albo serwer otrzymuje zbyt wiele żądań. Spróbuj ponownie.',
   Email: 'E-mail',
   'Invalid email': 'Nieprawidłowy adres e-mail',
   'Password is required': 'Hasło jest wymagane',
