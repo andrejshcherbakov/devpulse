@@ -10,6 +10,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
 import { ApiKeysModule } from './api-keys/api-keys.module';
 import { ApiKey } from './api-keys/entities/api-key.entity';
 import { AuthModule } from './auth/auth.module';
+import { THROTTLER_NAMES, THROTTLER_TTL_MS } from './common/config/throttler.config';
 import { EmailModule } from './email/email.module';
 import { HealthModule } from './health/health.module';
 import { IntegrationsModule } from './integrations/integrations.module';
@@ -41,13 +42,13 @@ const throttlerProvider: Provider = {
 
     ThrottlerModule.forRoot([
       {
-        name: 'burst',
-        ttl: 1000,
+        name: THROTTLER_NAMES.burst,
+        ttl: THROTTLER_TTL_MS.burst,
         limit: 10,
       },
       {
-        name: 'sustained',
-        ttl: 60_000,
+        name: THROTTLER_NAMES.sustained,
+        ttl: THROTTLER_TTL_MS.sustained,
         limit: 200,
       },
     ]),
