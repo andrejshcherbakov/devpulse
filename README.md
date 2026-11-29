@@ -5,48 +5,69 @@
 <h1 align="center">DevPulse</h1>
 
 <p align="center">
-  See where your development time goes and turn daily activity into a useful worklog.
+  See how you spend your coding time and create a short daily report.
 </p>
 
-DevPulse is a self-hosted activity tracker for Visual Studio Code. The extension records selected workflow events, the backend turns them into work sessions, and the dashboard shows what happened across projects, branches, files, and days.
+DevPulse is a self-hosted activity tracker for Visual Studio Code. Its extension records selected actions, such as saving a file or changing the active editor. The backend groups these events into work sessions, and the dashboard shows activity by project, branch, file, language, and day.
 
-It is built for personal review and worklogs, not employee scoring. DevPulse does not judge code quality or claim that more activity means better work.
+DevPulse is made for reviewing your own work. It does not rate code quality or treat more activity as better performance.
 
 > [!NOTE]
 > DevPulse is currently a self-hosted preview. The VS Code extension needs a running DevPulse backend and dashboard.
 
 ## Preview
 
+### Dashboard
+
 <p align="center">
-  <img src="packages/web/src/app/opengraph-image%20copy.png" alt="DevPulse preview" />
+  <img
+    src="beautified-screenshot.png"
+    alt="DevPulse dashboard showing activity time, focus score, sessions, languages, and period comparison"
+    width="1400"
+  />
 </p>
 
-<!-- Add dashboard and VS Code screenshots here, for example:
-![Dashboard overview](docs/images/dashboard-overview.png)
-![DevPulse in VS Code](docs/images/vscode-extension.png)
--->
+<p align="center">
+  Active time, focus score, sessions, languages, daily activity, and period comparison.
+</p>
+
+### AI worklog
+
+<p align="center">
+  <img
+    src="ai-raport.png"
+    alt="DevPulse AI worklog showing a generated daily report"
+    width="1400"
+  />
+</p>
+
+<p align="center">
+  Choose a period and report type. DevPulse turns the recorded facts into a short summary that can be copied or generated again.
+</p>
 
 ## What it does
 
-- **Tracks active development time** without counting long idle periods, paused tracking, or system sleep.
-- **Shows useful context** such as projects, Git branches, languages, frequently used files, commits, commands, and work sessions.
-- **Works offline** by keeping up to 500 unsent events in VS Code storage and retrying when the backend is available again.
-- **Updates the dashboard live** when new activity is processed.
-- **Creates daily worklog drafts** from recorded facts. The user reviews and edits the result before using it.
-- **Keeps privacy controls visible** with separate settings for file paths, terminal commands, commit messages, symbol names, and AI-assistance detection.
+- **Tracks active coding time.** Idle time, paused tracking, and system sleep are not counted.
+- **Shows where the time went.** You can view projects, Git branches, languages, files, commits, commands, and work sessions.
+- **Works without a connection.** The extension can keep up to 500 unsent events and try again later.
+- **Updates the dashboard automatically** after new events are processed.
+- **Creates short AI reports** from recorded facts for a selected period. Reports can be copied or generated again.
+- **Lets you control optional data** such as file paths, terminal commands, commit messages, symbol names, and AI-assistance detection.
 
 ## How it works
 
 1. The VS Code extension records selected activity events.
-2. Events are sent in batches to the configured DevPulse backend.
-3. The backend groups them into sessions and calculates active time.
-4. The dashboard presents the results and can prepare a short worklog draft.
+2. It sends several events together to the DevPulse backend.
+3. The backend groups the events into sessions and calculates active time.
+4. The dashboard shows the results and can generate a short daily report.
 
-If the connection is lost, the extension stores pending events locally. Source files are not copied into the buffer or uploaded to the backend.
+If the connection is lost, the extension keeps pending events on the device and sends them later. It does not copy source files into the buffer or upload them to the backend.
+
+The AI report uses recorded facts about sessions, projects, branches, commits, files, and command results. Source code, `git diff`, and terminal output are not sent to the configured AI provider.
 
 ## Data and privacy
 
-DevPulse collects workflow metadata, not source-code contents.
+DevPulse collects information about activity, not source-code contents.
 
 | Collected when enabled | Not collected |
 | --- | --- |
@@ -57,9 +78,9 @@ DevPulse collects workflow metadata, not source-code contents.
 | Sanitized terminal command, result, and duration | Terminal output |
 | Uncommitted-file path and Git status | Clipboard or screen contents |
 | Optional touched class and function names | Absolute editor and terminal paths |
-| Estimated AI-assistance marker | Prompts or AI-generated text |
+| Estimated AI-use signal | Content from external AI chats |
 
-Symbol-name sharing is disabled by default. File paths, terminal commands, commit messages, and AI-assistance detection can be controlled independently in VS Code settings. Tracking also respects Workspace Trust, the VS Code telemetry setting, and the persistent Pause/Resume control.
+Sharing symbol names is disabled by default. File paths, terminal commands, commit messages, and AI-assistance detection have separate VS Code settings. Tracking also follows Workspace Trust, the VS Code telemetry setting, and the Pause/Resume control.
 
 For the complete event list and limitations, read the [extension privacy policy](packages/vscode-extension/PRIVACY.md).
 
