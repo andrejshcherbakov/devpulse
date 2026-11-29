@@ -1,4 +1,8 @@
+import 'server-only';
+
 import { cookies } from 'next/headers';
+
+import { ACCESS_TOKEN_COOKIE } from '@/shared/auth/constants';
 
 import { buildApiUrl, type QueryParams, readJson } from './api-client';
 
@@ -7,23 +11,23 @@ interface ServerRequestOptions {
   authToken?: string;
 }
 
-export async function getServerAuthToken(): Promise<string | undefined> {
+export async function getServerAccessToken(): Promise<string | undefined> {
   const cookieStore = await cookies();
-  return cookieStore.get('access_token')?.value;
+  const token = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value.trim();
+
+  return token || undefined;
 }
 
 export async function serverGet<T>(
   endpoint: string,
   options: ServerRequestOptions = {},
 ): Promise<T> {
-  const token = options.authToken ?? (await getServerAuthToken());
+  const token = options.authToken?.trim() || (await getServerAccessToken());
 
   const response = await fetch(buildApiUrl(endpoint, options.params), {
     headers: {
-      ...(token && {
-        Cookie: `access_token=${token}`,
-        Authorization: `Bearer ${token}`,
-      }),
+      Accept: 'application/json',
+      ...(token && { Authorization: `Bearer ${token}` }),
     },
     cache: 'no-store',
   });

@@ -1,10 +1,10 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import { createContext, type ReactNode, useContext, useState } from 'react';
 import { type JSX } from 'react/jsx-runtime';
 
-import { getJson, patchJson, postJson } from '@/shared/api/api-client';
+import { patchJson, postJson } from '@/shared/api/api-client';
 import type { User } from '@/shared/types';
 
 export interface UpdateProfileDto {
@@ -18,7 +18,6 @@ export interface UpdateProfileDto {
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
-  isLoading: boolean;
   login: (user: User) => void;
   logout: () => Promise<void>;
   updateProfile: (dto: UpdateProfileDto) => Promise<void>;
@@ -28,22 +27,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthContextProvider({ children }: { children: ReactNode }): JSX.Element {
   const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
-
-  useEffect(() => {
-    const checkAuth = async () => {
-      try {
-        const userData = await getJson<User>('/auth/me');
-        setUser(userData);
-      } catch {
-        setUser(null);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    checkAuth();
-  }, []);
 
   const login = (userData: User) => setUser(userData);
 
@@ -66,7 +50,6 @@ export function AuthContextProvider({ children }: { children: ReactNode }): JSX.
       value={{
         user,
         isAuthenticated: !!user,
-        isLoading,
         login,
         logout,
         updateProfile,
@@ -114,7 +97,6 @@ export function AuthenticatedUserProvider({
         value={{
           user,
           isAuthenticated: true,
-          isLoading: false,
           login: () => {},
           logout,
           updateProfile,
