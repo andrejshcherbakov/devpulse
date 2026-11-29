@@ -1,3 +1,5 @@
+/* eslint-disable no-console */
+
 import { faker } from '@faker-js/faker';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { DataSource, type EntityManager } from 'typeorm';
@@ -35,7 +37,7 @@ interface ProjectTemplate {
   branches: Array<string>;
   languages: Array<string>;
   files: Array<string>;
-  symbols: Record<string, Array<string>>;
+  symbols: Partial<Record<string, Array<string>>>;
   commands: Array<CommandTemplate>;
   commitMessages: Array<string>;
 }
@@ -471,7 +473,7 @@ function createSessions(
       session.focusScore = faker.number.int({ min: 64, max: 96 });
       session.earnedMoney = Number(((activeSeconds / 3600) * user.hourlyRate).toFixed(2));
       session.status = WorkSessionStatus.CLOSED;
-      session.primaryLanguage = languages[0] ?? template.languages[0] ?? null;
+      session.primaryLanguage = languages[0];
       session.languageSeconds = allocateSeconds(activeSeconds, languages);
       session.currentLanguage = session.primaryLanguage;
       session.fileSeconds = allocateSeconds(attributedSeconds, activeFiles);
