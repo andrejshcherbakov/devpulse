@@ -15,7 +15,7 @@ import {
   MAX_SYMBOLS_PER_FILE,
   MAX_UNCOMMITTED_FILES_PER_BRANCH,
 } from '../constants/worklog.constants';
-import type { BranchWorkFacts } from '../interfaces/day-facts.interface';
+import type { BranchWorkFacts, TouchedSymbolFacts } from '../interfaces/day-facts.interface';
 import { sanitizeText } from '../prompt/sanitize';
 import { normalizeBranchName } from '../utils/branch-context';
 import { buildTerminalFacts, type TerminalCommand } from '../utils/terminal-facts';
@@ -33,7 +33,7 @@ interface BranchWorkAccumulator {
   files: Map<string, number>;
   changedFiles: Set<string>;
   uncommittedFiles: BranchWorkFacts['uncommittedFiles'];
-  touchedSymbols: Map<string, Set<string>>;
+  touchedSymbols: Map<string, Map<string, TouchedSymbolFacts>>;
   commitHashes: Set<string>;
   commits: Map<string, BranchWorkFacts['commits'][number]>;
   commands: Array<TerminalCommand>;
@@ -82,7 +82,7 @@ export class BranchWorkFactsBuilder {
       files: new Map<string, number>(),
       changedFiles: new Set<string>(),
       uncommittedFiles: null,
-      touchedSymbols: new Map<string, Set<string>>(),
+      touchedSymbols: new Map<string, Map<string, TouchedSymbolFacts>>(),
       commitHashes: new Set<string>(),
       commits: new Map<string, BranchWorkFacts['commits'][number]>(),
       commands: [],
@@ -105,10 +105,11 @@ export class BranchWorkFactsBuilder {
       const safePath = sanitizeText(filePath, MAX_FILE_PATH_LENGTH);
       if (safePath === '') continue;
 
-      const targetSymbols = entry.touchedSymbols.get(safePath) ?? new Set<string>();
+      const targetSymbols = entry.touchedSymbols.get(safePath) ?? new Map<string, TouchedSymbolFacts>();
       for (const symbol of symbols) {
-        const safeSymbol = sanitizeText(symbol, MAX_NAME_LENGTH);
-        if (safeSymbol !== '') targetSymbols.add(safeSymbol);
+        const safeSymbol = sanitizeText(typeof symbol === 'string' ? symbol : symbol.name, MAX_NAME_LENGTH);
+        const kind = typeof symbol === 'string' ? null : symbol.kind;
+        if (safeSymbol !== '') targetSymbols.set(`${kind ?? 'legacy'}\u0000${safeSymbol}`, { name: safeSymbol, kind });
         if (targetSymbols.size >= MAX_SYMBOLS_PER_FILE) break;
       }
       entry.touchedSymbols.set(safePath, targetSymbols);
@@ -211,7 +212,7 @@ export class BranchWorkFactsBuilder {
       uncommittedFiles: entry.uncommittedFiles,
       touchedSymbols: [...entry.touchedSymbols.entries()]
         .slice(0, MAX_SYMBOL_FILES_PER_BRANCH)
-        .map(([path, symbols]) => ({ path, symbols: [...symbols] })),
+        .map(([path, symbols]) => ({ path, symbols: [...symbols.values()] })),
       commitsObserved: entry.commitHashes.size,
       commits: [...entry.commits.values()].slice(-MAX_COMMITS_PER_BRANCH),
       contextCommits: [...(context?.commits.values() ?? [])]

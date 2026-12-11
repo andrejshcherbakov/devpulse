@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { type WorkingTreeChange } from '@devpulse/lib';
+import { type TouchedSymbol, type WorkingTreeChange } from '@devpulse/lib';
 
 import type { User } from '../../users/entities/user.entity';
 import { TelemetryEventItemDto } from '../dto/request/ingest-telemetry-batch-request.dto';
@@ -289,18 +289,29 @@ export class WorkSessionAccumulator {
     const current = session.touchedSymbols;
     if (!(path in current) && Object.keys(current).length >= MAX_SYMBOL_FILES) return;
 
-    const symbols = new Set(current[path] ?? []);
+    const symbols = new Map<string, TouchedSymbol | string>();
+    for (const existing of current[path] ?? []) {
+      if (typeof existing === 'string') {
+        const name = this.sanitizeSymbolName(existing);
+        if (name !== '') symbols.set(`legacy\u0000${name}`, name);
+        continue;
+      }
+
+      const name = this.sanitizeSymbolName(existing.name);
+      if (name !== '') symbols.set(`${existing.kind}\u0000${name}`, { name, kind: existing.kind });
+    }
 
     for (const rawSymbol of event.symbols) {
-      const symbol = rawSymbol
-        .replaceAll(/[\r\n\t]+/g, ' ')
-        .trim()
-        .slice(0, MAX_SYMBOL_NAME_LENGTH);
-      if (symbol !== '') symbols.add(symbol);
+      const name = this.sanitizeSymbolName(rawSymbol.name);
+      if (name !== '') symbols.set(`${rawSymbol.kind}\u0000${name}`, { name, kind: rawSymbol.kind });
       if (symbols.size >= MAX_SYMBOLS_PER_FILE) break;
     }
 
-    session.touchedSymbols = { ...current, [path]: [...symbols] };
+    session.touchedSymbols = { ...current, [path]: [...symbols.values()] };
+  }
+
+  private sanitizeSymbolName(value: string): string {
+    return value.replaceAll(/[\r\n\t]+/g, ' ').trim().slice(0, MAX_SYMBOL_NAME_LENGTH);
   }
 
   private topLanguage(buckets: Record<string, number> | null | undefined): string | null {

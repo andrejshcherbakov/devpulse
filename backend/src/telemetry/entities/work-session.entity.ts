@@ -1,6 +1,6 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne, OneToMany, ValueTransformer } from 'typeorm';
 
-import { type WorkingTreeChange } from '@devpulse/lib';
+import { type TouchedSymbol, type WorkingTreeChange } from '@devpulse/lib';
 import { type TypeId } from '@devpulse/lib/ids';
 
 import { AppBaseEntity } from '../../common/entities/app-base.entity';
@@ -118,7 +118,8 @@ export class WorkSession extends AppBaseEntity<'workSessions'> {
   public workingTreeChanges!: Array<WorkingTreeChange> | null;
 
   @Column({ name: 'touched_symbols', type: 'jsonb', default: () => "'{}'::jsonb" })
-  public touchedSymbols!: Record<string, Array<string>>;
+  /** Older sessions stored symbol names as strings; keep them readable after the enriched format ships. */
+  public touchedSymbols!: Record<string, Array<TouchedSymbol | string>>;
 
   @ManyToOne(() => User, (user) => user.workSessions, {
     nullable: false,

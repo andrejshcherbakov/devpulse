@@ -81,4 +81,31 @@ describe(WorkSessionAccumulator.name, () => {
 
     expect(seconds).toBe(30 * 60);
   });
+
+  it('stores symbol names with kinds while preserving legacy symbol records', () => {
+    const session = createSession();
+    session.touchedSymbols = { 'src/legacy.ts': ['legacyFunction'] };
+
+    accumulator.applyEvent(
+      session,
+      {
+        type: 'symbol_touch',
+        gitBranch: 'dev',
+        filePath: 'src/legacy.ts',
+        symbols: [
+          { name: 'UserService', kind: 'class' },
+          { name: 'UserService.updateProfile', kind: 'method' },
+        ],
+      },
+      new Date('2026-11-25T09:01:00.000Z'),
+    );
+
+    expect(session.touchedSymbols).toEqual({
+      'src/legacy.ts': [
+        'legacyFunction',
+        { name: 'UserService', kind: 'class' },
+        { name: 'UserService.updateProfile', kind: 'method' },
+      ],
+    });
+  });
 });

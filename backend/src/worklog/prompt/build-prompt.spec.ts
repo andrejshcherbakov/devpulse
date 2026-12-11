@@ -22,7 +22,10 @@ const FACTS: DayFacts = {
         { path: 'src/components/locale-switcher.tsx', status: 'modified' },
       ],
       touchedSymbols: [
-        { path: 'src/components/locale-switcher.tsx', symbols: ['LocaleSwitcher'] },
+        {
+          path: 'src/components/locale-switcher.tsx',
+          symbols: [{ name: 'LocaleSwitcher', kind: 'class' }],
+        },
       ],
       commitsObserved: 1,
       commits: [{ message: 'add Polish translations', insertions: 120, deletions: 2 }],
@@ -84,7 +87,7 @@ describe('worklog prompt', () => {
     expect(prompt).toContain('"message":"add Polish translations"');
     expect(prompt).toContain('"message":"prepare dashboard locale structure"');
     expect(prompt).toContain('"status":"modified"');
-    expect(prompt).toContain('"symbols":["LocaleSwitcher"]');
+    expect(prompt).toContain('"symbols":[{"name":"LocaleSwitcher","kind":"class"}]');
   });
 
   it('explains the limits of working-tree and symbol evidence', () => {
@@ -92,7 +95,7 @@ describe('worklog prompt', () => {
 
     expect(prompt).toContain('"uncommittedFiles" is the latest Git working-tree snapshot');
     expect(prompt).toContain('an empty array means the tree was observed clean');
-    expect(prompt).toContain('"touchedSymbols" contains names of classes');
-    expect(prompt).toContain('a name does not prove behavior or outcome');
+    expect(prompt).toContain('"touchedSymbols" contains names and structural kinds');
+    expect(prompt).toContain('A symbol name does not prove behavior or outcome');
   });
 });

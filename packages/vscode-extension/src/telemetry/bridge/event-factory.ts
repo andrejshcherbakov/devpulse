@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import type { TelemetryEventDto, WorkingTreeChange } from '@devpulse/lib';
+import type { TelemetryEventDto, TouchedSymbol, WorkingTreeChange } from '@devpulse/lib';
 
 export type TelemetryEventType =
   | 'heartbeat'
@@ -38,7 +38,7 @@ export interface EventPartial {
   aiTool?: string;
   aiEstimated?: boolean;
   workingTreeChanges?: Array<WorkingTreeChange>;
-  symbols?: Array<string>;
+  symbols?: Array<TouchedSymbol>;
 }
 
 export interface EventFactoryContext {

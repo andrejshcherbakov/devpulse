@@ -107,7 +107,10 @@ describe('DayFactsService', () => {
         touchedSymbols: [
           {
             path: 'src/components/locale-switcher.tsx',
-            symbols: ['LocaleSwitcher', 'LocaleSwitcher.changeLocale'],
+            symbols: [
+              { name: 'LocaleSwitcher', kind: null },
+              { name: 'LocaleSwitcher.changeLocale', kind: null },
+            ],
           },
         ],
         commitsObserved: 1,
