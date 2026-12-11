@@ -9,6 +9,23 @@ export const WORKING_TREE_STATUSES = [
 
 export type WorkingTreeStatus = (typeof WORKING_TREE_STATUSES)[number];
 
+export const TOUCHED_SYMBOL_KINDS = [
+  'class',
+  'constructor',
+  'enum',
+  'function',
+  'interface',
+  'method',
+] as const;
+
+export type TouchedSymbolKind = (typeof TOUCHED_SYMBOL_KINDS)[number];
+
+/** A source-code symbol name and its structural kind; never contains source code. */
+export interface TouchedSymbol {
+  name: string;
+  kind: TouchedSymbolKind;
+}
+
 export interface WorkingTreeChange {
   path: string;
   status: WorkingTreeStatus;
@@ -57,5 +74,5 @@ export interface TelemetryEventDto {
   aiEstimated?: boolean;
 
   workingTreeChanges?: Array<WorkingTreeChange>;
-  symbols?: Array<string>;
+  symbols?: Array<TouchedSymbol>;
 }

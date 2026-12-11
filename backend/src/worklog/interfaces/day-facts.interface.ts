@@ -19,6 +19,11 @@ export interface BranchContextCommitFacts {
   message: string;
 }
 
+export interface TouchedSymbolFacts {
+  name: string;
+  kind: 'class' | 'constructor' | 'enum' | 'function' | 'interface' | 'method' | null;
+}
+
 export interface BranchWorkFacts {
   project: string;
   branch: string;
@@ -31,7 +36,7 @@ export interface BranchWorkFacts {
     path: string;
     status: 'modified' | 'added' | 'deleted' | 'renamed' | 'untracked' | 'conflicted';
   }> | null;
-  touchedSymbols: Array<{ path: string; symbols: Array<string> }>;
+  touchedSymbols: Array<{ path: string; symbols: Array<TouchedSymbolFacts> }>;
   commitsObserved: number;
   commits: Array<{ message: string; insertions: number; deletions: number }>;
   contextCommits: Array<BranchContextCommitFacts>;

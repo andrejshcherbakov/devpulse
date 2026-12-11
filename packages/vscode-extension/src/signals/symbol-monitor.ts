@@ -1,13 +1,15 @@
 import * as vscode from 'vscode';
 
-import { selectTouchedSymbolNames, type SymbolRange } from './symbol-selection.js';
+import type { TouchedSymbol, TouchedSymbolKind } from '@devpulse/lib';
+
+import { selectTouchedSymbols, type SymbolRange } from './symbol-selection.js';
 
 const MAX_TRACKED_LINES = 200;
 const MAX_SYMBOLS = 20;
 
 export interface TouchedSymbolsEvent {
   uri: vscode.Uri;
-  symbols: Array<string>;
+  symbols: Array<TouchedSymbol>;
 }
 
 const TRACKED_SYMBOL_KINDS = new Set([
@@ -18,6 +20,19 @@ const TRACKED_SYMBOL_KINDS = new Set([
   vscode.SymbolKind.Interface,
   vscode.SymbolKind.Method,
 ]);
+
+const symbolKindNames = new Map<vscode.SymbolKind, TouchedSymbolKind>([
+  [vscode.SymbolKind.Class, 'class'],
+  [vscode.SymbolKind.Constructor, 'constructor'],
+  [vscode.SymbolKind.Enum, 'enum'],
+  [vscode.SymbolKind.Function, 'function'],
+  [vscode.SymbolKind.Interface, 'interface'],
+  [vscode.SymbolKind.Method, 'method'],
+]);
+
+function symbolKindName(kind: vscode.SymbolKind): TouchedSymbolKind | null {
+  return symbolKindNames.get(kind) ?? null;
+}
 
 function isDocumentSymbol(
   symbol: vscode.DocumentSymbol | vscode.SymbolInformation,
@@ -33,9 +48,11 @@ function flattenDocumentSymbols(
 
   for (const symbol of symbols) {
     const qualifiedName = parentName === '' ? symbol.name : `${parentName}.${symbol.name}`;
-    if (TRACKED_SYMBOL_KINDS.has(symbol.kind)) {
+    const kind = symbolKindName(symbol.kind);
+    if (TRACKED_SYMBOL_KINDS.has(symbol.kind) && kind !== null) {
       result.push({
         name: qualifiedName,
+        kind,
         startLine: symbol.range.start.line,
         endLine: symbol.range.end.line,
       });
@@ -52,17 +69,22 @@ function flattenSymbols(
   if (symbols.every((symbol) => isDocumentSymbol(symbol))) return flattenDocumentSymbols(symbols);
 
   return symbols
-    .filter((symbol) => TRACKED_SYMBOL_KINDS.has(symbol.kind))
-    .map((symbol) => ({
+    .flatMap((symbol) => {
+      const kind = symbolKindName(symbol.kind);
+      if (!TRACKED_SYMBOL_KINDS.has(symbol.kind) || kind === null) return [];
+
+      return [{
       name:
         !isDocumentSymbol(symbol) && symbol.containerName
           ? `${symbol.containerName}.${symbol.name}`
           : symbol.name,
+      kind,
       startLine: isDocumentSymbol(symbol)
         ? symbol.range.start.line
         : symbol.location.range.start.line,
       endLine: isDocumentSymbol(symbol) ? symbol.range.end.line : symbol.location.range.end.line,
-    }));
+      }];
+    });
 }
 
 export class SymbolMonitor implements vscode.Disposable {
@@ -112,11 +134,11 @@ export class SymbolMonitor implements vscode.Disposable {
       >('vscode.executeDocumentSymbolProvider', document.uri);
       if (!provided || provided.length === 0) return;
 
-      const names = selectTouchedSymbolNames(lines, flattenSymbols(provided), MAX_SYMBOLS);
+      const symbols = selectTouchedSymbols(lines, flattenSymbols(provided), MAX_SYMBOLS);
 
-      if (names.length > 0) {
-        this.log?.info(`symbols: ${String(names.length)} touched in ${document.fileName}`);
-        this.emitter.fire({ uri: document.uri, symbols: names });
+      if (symbols.length > 0) {
+        this.log?.info(`symbols: ${String(symbols.length)} touched in ${document.fileName}`);
+        this.emitter.fire({ uri: document.uri, symbols });
       }
     } catch (error) {
       this.log?.info(`symbol lookup failed: ${String(error)}`);

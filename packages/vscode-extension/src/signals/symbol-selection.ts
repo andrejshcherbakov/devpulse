@@ -1,24 +1,26 @@
-export interface SymbolRange {
+import type { TouchedSymbol } from '@devpulse/lib';
+
+export interface SymbolRange extends TouchedSymbol {
   name: string;
   startLine: number;
   endLine: number;
 }
 
-export function selectTouchedSymbolNames(
+export function selectTouchedSymbols(
   changedLines: Iterable<number>,
   ranges: ReadonlyArray<SymbolRange>,
   limit: number,
-): Array<string> {
+): Array<TouchedSymbol> {
   const narrowestFirst = [...ranges].sort(
     (first, second) => first.endLine - first.startLine - (second.endLine - second.startLine),
   );
-  const names = new Set<string>();
+  const symbols = new Map<string, TouchedSymbol>();
 
   for (const line of changedLines) {
     const match = narrowestFirst.find((range) => line >= range.startLine && line <= range.endLine);
-    if (match) names.add(match.name);
-    if (names.size >= limit) break;
+    if (match) symbols.set(`${match.kind}\u0000${match.name}`, { name: match.name, kind: match.kind });
+    if (symbols.size >= limit) break;
   }
 
-  return [...names];
+  return [...symbols.values()];
 }

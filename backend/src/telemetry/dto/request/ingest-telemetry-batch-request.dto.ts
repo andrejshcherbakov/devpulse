@@ -16,6 +16,9 @@ import {
 
 import {
   type TelemetryEventDto,
+  TOUCHED_SYMBOL_KINDS,
+  type TouchedSymbol,
+  type TouchedSymbolKind,
   WORKING_TREE_STATUSES,
   type WorkingTreeChange,
   type WorkingTreeStatus,
@@ -30,6 +33,17 @@ class WorkingTreeChangeItemDto implements WorkingTreeChange {
   @ApiProperty({ description: 'Observed Git working-tree status', enum: WORKING_TREE_STATUSES })
   @IsIn(WORKING_TREE_STATUSES)
   public status!: WorkingTreeStatus;
+}
+
+class TouchedSymbolItemDto implements TouchedSymbol {
+  @ApiProperty({ description: 'Qualified symbol name; source code is not included' })
+  @IsString()
+  @MaxLength(160)
+  public name!: string;
+
+  @ApiProperty({ description: 'Structural kind reported by the VS Code language provider', enum: TOUCHED_SYMBOL_KINDS })
+  @IsIn(TOUCHED_SYMBOL_KINDS)
+  public kind!: TouchedSymbolKind;
 }
 
 export class TelemetryEventItemDto implements TelemetryEventDto {
@@ -204,16 +218,16 @@ export class TelemetryEventItemDto implements TelemetryEventDto {
   public workingTreeChanges?: Array<WorkingTreeChangeItemDto>;
 
   @ApiProperty({
-    description: 'Names of touched classes and functions; source code is not included',
-    type: [String],
+    description: 'Touched source-code symbols and their structural kinds; source code is not included',
+    type: [TouchedSymbolItemDto],
     required: false,
   })
   @IsArray()
   @ArrayMaxSize(20)
-  @IsString({ each: true })
-  @MaxLength(160, { each: true })
+  @ValidateNested({ each: true })
+  @Type(() => TouchedSymbolItemDto)
   @IsOptional()
-  public symbols?: Array<string>;
+  public symbols?: Array<TouchedSymbolItemDto>;
 }
 
 export class IngestTelemetryBatchRequestDto {
