@@ -114,6 +114,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     const bridge = new TelemetryBridge(
       context,
+      apiClient,
       activityMonitor,
       aiMonitor,
       gitContextProvider,
@@ -139,11 +140,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       symbolMonitor,
       aiMonitor,
       bridge,
-      {
-        dispose: () => {
-          statsPoller.stop();
-        },
-      },
     );
 
     session = {
@@ -153,21 +149,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       },
     };
 
-    bridge.start().catch((error: unknown) => {
-      outputChannel.error(`Telemetry failed to start: ${String(error)}`);
-      state.setBlocker('startup-error');
-      stopTelemetry();
-    });
-
-    try {
-      statsPoller.start();
-    } catch (error: unknown) {
-      outputChannel.error(`StatsPoller.start failed: ${String(error)}`);
-      stopTelemetry();
-      return;
-    }
-
-    outputChannel.info('Telemetry started.');
+    bridge
+      .start()
+      .then(() => {
+        if (session?.bridge !== bridge) return;
+        outputChannel.info('Telemetry started.');
+      })
+      .catch((error: unknown) => {
+        outputChannel.error(`Telemetry failed to start: ${String(error)}`);
+        state.setBlocker('startup-error');
+        stopTelemetry();
+      });
   };
 
   const stopTelemetry = (): void => {
@@ -193,7 +185,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const reconcile = (): void => {
     updateTrackingBlocker();
 
-    if (canStartTelemetry(apiKeyConfigured)) {
+    if (!canStartTelemetry(apiKeyConfigured)) {
+      stopTelemetry();
+      statsPoller.stop();
+      return;
+    }
+
+    try {
+      statsPoller.start();
+    } catch (error: unknown) {
+      outputChannel.error(`StatsPoller.start failed: ${String(error)}`);
+    }
+
+    if (getTrackingBlocker() === null) {
       startTelemetry();
     } else {
       stopTelemetry();
@@ -202,7 +206,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   context.subscriptions.push(
     gitContextProvider.onDidChangeContext(() => {
-      updateTrackingBlocker();
+      reconcile();
     }),
     vscode.env.onDidChangeTelemetryEnabled(() => {
       reconcile();

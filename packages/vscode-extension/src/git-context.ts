@@ -28,9 +28,9 @@ function isSameContext(a: GitContext, b: GitContext): boolean {
 }
 
 function resolveWorkspaceName(folder: vscode.WorkspaceFolder | null): string | null {
+  if (folder !== null && folder.name.trim().length > 0) return folder.name.trim();
   const name = vscode.workspace.name;
   if (name !== undefined && name.trim().length > 0) return name.trim();
-  if (folder !== null && folder.name.trim().length > 0) return folder.name.trim();
   return null;
 }
 
@@ -75,6 +75,7 @@ export class GitContextProvider implements vscode.Disposable {
   private gitWatchers: Array<vscode.Disposable> = [];
   private watchedGitDir: string | null = null;
   private watchedCommonDir: string | null = null;
+  private watchedWorkspaceForGitInit: string | null = null;
 
   private gitDebounceTimer: ReturnType<typeof setTimeout> | undefined;
   private activeEditorDebounce: ReturnType<typeof setTimeout> | undefined;
@@ -102,6 +103,7 @@ export class GitContextProvider implements vscode.Disposable {
         this.handleActiveEditorChange();
       }),
       vscode.workspace.onDidChangeWorkspaceFolders(() => {
+        this.forceGitRefresh = true;
         this.scheduleRefresh();
       }),
     );
@@ -153,9 +155,14 @@ export class GitContextProvider implements vscode.Disposable {
     if (this.disposed) return;
     try {
       const { context: nextContext, gitDir, commonDir } = await this.detectContext();
+      const workspaceFolderPath = nextContext.workspaceFolderPath;
 
-      if (this.watchedGitDir !== gitDir || this.watchedCommonDir !== commonDir) {
-        this.resetGitWatchers(gitDir, commonDir);
+      if (
+        this.watchedGitDir !== gitDir ||
+        this.watchedCommonDir !== commonDir ||
+        (gitDir === null && this.watchedWorkspaceForGitInit !== workspaceFolderPath)
+      ) {
+        this.resetGitWatchers(gitDir, commonDir, workspaceFolderPath);
       }
 
       if (isSameContext(this.context, nextContext)) return;
@@ -170,17 +177,30 @@ export class GitContextProvider implements vscode.Disposable {
     }
   }
 
-  private resetGitWatchers(gitDir: string | null, commonDir: string | null): void {
+  private resetGitWatchers(
+    gitDir: string | null,
+    commonDir: string | null,
+    workspaceFolderPath: string | null,
+  ): void {
     for (const watcher of this.gitWatchers) {
       watcher.dispose();
     }
     this.gitWatchers = [];
     this.watchedGitDir = gitDir;
     this.watchedCommonDir = commonDir;
+    this.watchedWorkspaceForGitInit = gitDir === null ? workspaceFolderPath : null;
 
     this.log?.info(`resetGitWatchers: ${gitDir === null ? 'disabled' : 'enabled'}`);
 
-    if (gitDir === null) return;
+    if (gitDir === null) {
+      if (workspaceFolderPath !== null) {
+        this.gitWatchers = [
+          this.watchFiles(vscode.Uri.file(workspaceFolderPath), '.git/HEAD'),
+        ];
+        this.log?.info('watching for git init');
+      }
+      return;
+    }
 
     const sharedDir = commonDir ?? gitDir;
     const next: Array<vscode.Disposable> = [];
@@ -340,7 +360,7 @@ export class GitContextProvider implements vscode.Disposable {
       this.gitDebounceTimer = undefined;
     }
 
-    this.resetGitWatchers(null, null);
+    this.resetGitWatchers(null, null, null);
 
     for (const disposable of this.disposables) {
       disposable.dispose();
