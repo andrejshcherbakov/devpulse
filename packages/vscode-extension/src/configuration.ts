@@ -7,6 +7,10 @@ function configuredString(key: string): string {
   return vscode.workspace.getConfiguration(CONFIG_NAMESPACE).get<string>(key, '').trim();
 }
 
+function configuredBoolean(key: string, defaultValue: boolean): boolean {
+  return vscode.workspace.getConfiguration(CONFIG_NAMESPACE).get<boolean>(key, defaultValue);
+}
+
 function trimTrailingSlashes(value: string): string {
   let result = value;
   while (result.endsWith('/')) result = result.slice(0, -1);
@@ -55,33 +59,25 @@ export function getDashboardUrl(): string | null {
 }
 
 export function isTrackingEnabled(): boolean {
-  return vscode.workspace.getConfiguration(CONFIG_NAMESPACE).get<boolean>('enabled', true);
+  return configuredBoolean('enabled', true);
 }
 
 export function shouldSendFilePaths(): boolean {
-  return vscode.workspace.getConfiguration(CONFIG_NAMESPACE).get<boolean>('sendFilePaths', true);
+  return configuredBoolean('sendFilePaths', true);
 }
 
 export function shouldSendTerminalCommands(): boolean {
-  return vscode.workspace
-    .getConfiguration(CONFIG_NAMESPACE)
-    .get<boolean>('sendTerminalCommands', true);
+  return configuredBoolean('sendTerminalCommands', true);
 }
 
 export function shouldSendCommitMessages(): boolean {
-  return vscode.workspace
-    .getConfiguration(CONFIG_NAMESPACE)
-    .get<boolean>('sendCommitMessages', true);
+  return configuredBoolean('sendCommitMessages', true);
 }
 
 export function shouldSendSymbolNames(): boolean {
-  return vscode.workspace
-    .getConfiguration(CONFIG_NAMESPACE)
-    .get<boolean>('sendSymbolNames', false);
+  return configuredBoolean('sendSymbolNames', false);
 }
 
 export function shouldDetectAiAssistance(): boolean {
-  return vscode.workspace
-    .getConfiguration(CONFIG_NAMESPACE)
-    .get<boolean>('detectAiAssistance', true);
+  return configuredBoolean('detectAiAssistance', true);
 }

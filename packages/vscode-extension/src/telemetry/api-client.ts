@@ -40,6 +40,12 @@ interface TodayStatsResponse {
   sessionsCount: number;
 }
 
+function isIntentionalAbort(signal: AbortSignal | null | undefined): boolean {
+  if (signal?.aborted !== true) return false;
+  const reason: unknown = signal.reason;
+  return !(reason instanceof Error && reason.name === 'TimeoutError');
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -150,6 +156,9 @@ export class TelemetryApiClient {
     try {
       return await fetch(url, init);
     } catch (error: unknown) {
+      if (isIntentionalAbort(init.signal)) {
+        throw new TelemetryRequestError('Request aborted', null);
+      }
       this.log?.error(`network error: ${String(error)}`);
       throw new TelemetryRequestError('Network error', null);
     }

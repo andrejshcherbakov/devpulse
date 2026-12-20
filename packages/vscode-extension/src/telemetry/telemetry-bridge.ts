@@ -22,22 +22,19 @@ import type { TasksMonitor } from '../signals/tasks-monitor.js';
 import type { TerminalMonitor } from '../signals/terminal-monitor.js';
 import type { WorkingTreeMonitor } from '../signals/working-tree-monitor.js';
 import { type StatusBarState } from '../status-bar/status-bar-state.js';
+import { isTrackedWorkspaceFileUri } from '../utils/tracked-documents.js';
 
 import { ContextTracker } from './bridge/context-tracker.js';
 import { createEvent, type EventPartial, type TelemetryEventType } from './bridge/event-factory.js';
 import { FlushScheduler } from './bridge/flush-scheduler.js';
 import { PendingBuffer } from './bridge/pending-buffer.js';
-import { MissingApiKeyError, TelemetryApiClient } from './api-client.js';
+import { MissingApiKeyError, type TelemetryApiClient } from './api-client.js';
 import {
   type BufferedTelemetryBatch,
   limitBufferState,
   TelemetryBufferStore,
 } from './buffer-store.js';
 import { TelemetryRequestError } from './telemetry-request-error.js';
-
-function isTrackedDocument(uri: vscode.Uri): boolean {
-  return uri.scheme === 'file' || uri.scheme === 'untitled';
-}
 
 function isRelativeWorkspacePath(uri: vscode.Uri): boolean {
   const rel = vscode.workspace.asRelativePath(uri, false);
@@ -48,7 +45,6 @@ const RETRY_MAX_DELAY_MS = 15 * 60 * 1000;
 const MAX_BATCH_SIZE = 50;
 export class TelemetryBridge implements vscode.Disposable {
   private readonly disposables: Array<vscode.Disposable> = [];
-  private readonly client: TelemetryApiClient;
   private readonly bufferStore: TelemetryBufferStore;
   private readonly contextTracker: ContextTracker;
   private readonly pendingGitContextEvents = new PendingBuffer();
@@ -59,7 +55,8 @@ export class TelemetryBridge implements vscode.Disposable {
   private flushing = false;
   private stopped = false;
   private paused = false;
-  private bufferCleared = false;
+  private deferAutomaticFlush = false;
+  private bufferGeneration = 0;
   private savePromise: Promise<void> = Promise.resolve();
 
   private lastActivityState: ActivityState | null = null;
@@ -72,6 +69,7 @@ export class TelemetryBridge implements vscode.Disposable {
 
   constructor(
     context: vscode.ExtensionContext,
+    private readonly client: TelemetryApiClient,
     private readonly activityMonitor: ActivityMonitor,
     private readonly aiMonitor: AiMonitor,
     private readonly gitContextProvider: GitContextProvider,
@@ -83,7 +81,6 @@ export class TelemetryBridge implements vscode.Disposable {
     private readonly statusBarState: StatusBarState,
     private readonly log?: vscode.LogOutputChannel,
   ) {
-    this.client = new TelemetryApiClient(context, log);
     this.bufferStore = new TelemetryBufferStore(context.globalState, log);
     this.contextTracker = new ContextTracker(log);
     this.flushScheduler = new FlushScheduler({
@@ -171,11 +168,12 @@ export class TelemetryBridge implements vscode.Disposable {
   }
 
   public async shutdown(signal: AbortSignal): Promise<void> {
+    this.deferAutomaticFlush = true;
     this.stop();
     await this.savePromise;
 
     const deadline = Date.now() + 5000;
-    while (this.flushing && Date.now() < deadline) {
+    while (this.flushing && !signal.aborted && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
 
@@ -191,7 +189,7 @@ export class TelemetryBridge implements vscode.Disposable {
   }
 
   public async clearBufferedEvents(): Promise<void> {
-    this.bufferCleared = true;
+    this.bufferGeneration += 1;
     this.queue = [];
     this.inflight = null;
     this.pendingGitContextEvents.clear();
@@ -273,7 +271,9 @@ export class TelemetryBridge implements vscode.Disposable {
 
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('devpulse.apiUrl')) {
-          void this.flush();
+          this.consecutiveFailures = 0;
+          this.nextAttemptAt = 0;
+          void this.flush(undefined, true);
         }
         if (e.affectsConfiguration('devpulse.sendFilePaths')) {
           this.workingTreeMonitor.requestSnapshot(true);
@@ -351,7 +351,7 @@ export class TelemetryBridge implements vscode.Disposable {
   }
 
   private shouldTrack(uri: vscode.Uri): boolean {
-    return isTrackedDocument(uri) && isRelativeWorkspacePath(uri);
+    return isTrackedWorkspaceFileUri(uri) && isRelativeWorkspacePath(uri);
   }
 
   private create(type: TelemetryEventType, partial: EventPartial): TelemetryEventDto {
@@ -519,6 +519,8 @@ export class TelemetryBridge implements vscode.Disposable {
     this.enforceBufferLimit();
     void this.persistBuffer();
 
+    if (this.deferAutomaticFlush) return;
+
     const { immediate } = this.flushScheduler.scheduleFlush(this.queue.length);
     if (immediate) {
       void this.flush();
@@ -531,9 +533,7 @@ export class TelemetryBridge implements vscode.Disposable {
 
     this.queue = limited.state.queue;
     this.inflight = limited.state.inflight;
-    this.log?.warn(
-      `Buffer overflow: dropped ${String(limited.dropped)} oldest queued events`,
-    );
+    this.log?.warn(`Buffer overflow: dropped ${String(limited.dropped)} oldest queued events`);
   }
 
   private enqueueWhenGitContextIsAvailable(
@@ -621,6 +621,7 @@ export class TelemetryBridge implements vscode.Disposable {
     }
 
     const current = this.inflight;
+    const generation = this.bufferGeneration;
 
     try {
       await this.client.postEventsBatch(
@@ -628,7 +629,7 @@ export class TelemetryBridge implements vscode.Disposable {
         signal,
       );
 
-      if (this.bufferCleared) return;
+      if (generation !== this.bufferGeneration) return;
 
       const sent = current.events.length;
       this.inflight = null;
@@ -647,7 +648,7 @@ export class TelemetryBridge implements vscode.Disposable {
         });
       }
     } catch (error: unknown) {
-      if (this.bufferCleared) return;
+      if (generation !== this.bufferGeneration || signal?.aborted) return;
 
       this.lastSyncError = error instanceof Error ? error.message : String(error);
       if (error instanceof MissingApiKeyError) {

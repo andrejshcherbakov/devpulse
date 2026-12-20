@@ -16,6 +16,7 @@ export interface ActivityMonitorOptions {
 }
 
 const DEFAULT_IDLE_THRESHOLD_MS = 2 * 60 * 1000;
+const ACTIVITY_PULSE_COALESCE_MS = 1000;
 const WINDOW_BLUR_GRACE_MS = 10 * 1000;
 const SLEEP_CHECK_INTERVAL_MS = 15 * 1000;
 const SLEEP_DRIFT_TOLERANCE = 3;
@@ -24,6 +25,7 @@ export class ActivityMonitor implements vscode.Disposable {
   private state: ActivityState;
   private lastSleepCheckAt: number = Date.now();
   private lastActivityAt: number = Date.now();
+  private lastIdleScheduledAt = 0;
   private blurredAt: number | null = null;
   private stopped = false;
 
@@ -44,6 +46,12 @@ export class ActivityMonitor implements vscode.Disposable {
     this.log = options.log;
 
     this.idleTimer = new ReschedulableTimer(() => {
+      const idleFor = Date.now() - this.lastActivityAt;
+      if (idleFor < this.idleThresholdMs) {
+        this.lastIdleScheduledAt = Date.now();
+        this.idleTimer.schedule(this.idleThresholdMs - idleFor);
+        return;
+      }
       this.transitionToIdle(this.lastActivityAt);
     });
 
@@ -139,11 +147,23 @@ export class ActivityMonitor implements vscode.Disposable {
   private pulseActivity(): void {
     this.blurTimer.cancel();
     this.blurredAt = null;
-    this.lastActivityAt = Date.now();
 
-    if (this.state === 'idle') {
+    const now = Date.now();
+    const wasIdle = this.state === 'idle';
+    const shouldReschedule =
+      wasIdle ||
+      !this.idleTimer.isActive ||
+      now - this.lastIdleScheduledAt >= ACTIVITY_PULSE_COALESCE_MS;
+
+    this.lastActivityAt = now;
+
+    if (wasIdle) {
       this.transitionToActive();
     }
+
+    if (!shouldReschedule) return;
+
+    this.lastIdleScheduledAt = now;
     this.scheduleIdleTransition();
   }
 
