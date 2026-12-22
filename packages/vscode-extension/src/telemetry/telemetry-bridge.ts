@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
 import * as vscode from 'vscode';
@@ -28,12 +27,8 @@ import { ContextTracker } from './bridge/context-tracker.js';
 import { createEvent, type EventPartial, type TelemetryEventType } from './bridge/event-factory.js';
 import { FlushScheduler } from './bridge/flush-scheduler.js';
 import { PendingBuffer } from './bridge/pending-buffer.js';
+import { TelemetryEventQueue } from './bridge/telemetry-event-queue.js';
 import { MissingApiKeyError, type TelemetryApiClient } from './api-client.js';
-import {
-  type BufferedTelemetryBatch,
-  limitBufferState,
-  TelemetryBufferStore,
-} from './buffer-store.js';
 import { TelemetryRequestError } from './telemetry-request-error.js';
 
 function isRelativeWorkspacePath(uri: vscode.Uri): boolean {
@@ -45,19 +40,14 @@ const RETRY_MAX_DELAY_MS = 15 * 60 * 1000;
 const MAX_BATCH_SIZE = 50;
 export class TelemetryBridge implements vscode.Disposable {
   private readonly disposables: Array<vscode.Disposable> = [];
-  private readonly bufferStore: TelemetryBufferStore;
+  private readonly eventQueue: TelemetryEventQueue;
   private readonly contextTracker: ContextTracker;
   private readonly pendingGitContextEvents = new PendingBuffer();
   private readonly flushScheduler: FlushScheduler;
-  private inflight: BufferedTelemetryBatch | null = null;
-
-  private queue: Array<TelemetryEventDto> = [];
   private flushing = false;
   private stopped = false;
   private paused = false;
   private deferAutomaticFlush = false;
-  private bufferGeneration = 0;
-  private savePromise: Promise<void> = Promise.resolve();
 
   private lastActivityState: ActivityState | null = null;
   private lastActivityChangeAtMs: number | null = null;
@@ -81,7 +71,7 @@ export class TelemetryBridge implements vscode.Disposable {
     private readonly statusBarState: StatusBarState,
     private readonly log?: vscode.LogOutputChannel,
   ) {
-    this.bufferStore = new TelemetryBufferStore(context.globalState, log);
+    this.eventQueue = new TelemetryEventQueue(context.globalState, log);
     this.contextTracker = new ContextTracker(log);
     this.flushScheduler = new FlushScheduler({
       flush: () => {
@@ -94,7 +84,7 @@ export class TelemetryBridge implements vscode.Disposable {
   }
 
   public get bufferedEventCount(): number {
-    return (this.inflight?.events.length ?? 0) + this.queue.length;
+    return this.eventQueue.count;
   }
 
   public get lastSuccessfulSync(): number | null {
@@ -135,12 +125,9 @@ export class TelemetryBridge implements vscode.Disposable {
 
   public async start(): Promise<void> {
     try {
-      const buffered = this.bufferStore.load();
-      this.queue = buffered.queue;
-      this.inflight = buffered.inflight;
+      this.eventQueue.load();
     } catch (error) {
       this.log?.error(`buffer load failed: ${String(error)}`);
-      this.queue = [];
     }
 
     const initialContext = this.gitContextProvider.currentContext;
@@ -170,7 +157,7 @@ export class TelemetryBridge implements vscode.Disposable {
   public async shutdown(signal: AbortSignal): Promise<void> {
     this.deferAutomaticFlush = true;
     this.stop();
-    await this.savePromise;
+    await this.eventQueue.waitForPersistence();
 
     const deadline = Date.now() + 5000;
     while (this.flushing && !signal.aborted && Date.now() < deadline) {
@@ -181,20 +168,15 @@ export class TelemetryBridge implements vscode.Disposable {
     while (
       !signal.aborted &&
       Date.now() < flushDeadline &&
-      (this.inflight !== null || this.queue.length > 0)
+      this.eventQueue.hasEvents
     ) {
       await this.flush(signal, true);
-      if (this.inflight !== null) break;
     }
   }
 
   public async clearBufferedEvents(): Promise<void> {
-    this.bufferGeneration += 1;
-    this.queue = [];
-    this.inflight = null;
     this.pendingGitContextEvents.clear();
-    await this.savePromise;
-    await this.bufferStore.clear();
+    await this.eventQueue.clear();
   }
 
   private registerListeners(): void {
@@ -515,25 +497,14 @@ export class TelemetryBridge implements vscode.Disposable {
     }
 
     this.log?.info(`enqueue: type=${event.type} branch=${event.gitBranch}`);
-    this.queue.push(event);
-    this.enforceBufferLimit();
-    void this.persistBuffer();
+    this.eventQueue.enqueue(event);
 
     if (this.deferAutomaticFlush) return;
 
-    const { immediate } = this.flushScheduler.scheduleFlush(this.queue.length);
+    const { immediate } = this.flushScheduler.scheduleFlush(this.eventQueue.queuedCount);
     if (immediate) {
       void this.flush();
     }
-  }
-
-  private enforceBufferLimit(): void {
-    const limited = limitBufferState({ queue: this.queue, inflight: this.inflight });
-    if (limited.dropped === 0) return;
-
-    this.queue = limited.state.queue;
-    this.inflight = limited.state.inflight;
-    this.log?.warn(`Buffer overflow: dropped ${String(limited.dropped)} oldest queued events`);
   }
 
   private enqueueWhenGitContextIsAvailable(
@@ -574,24 +545,6 @@ export class TelemetryBridge implements vscode.Disposable {
     }
   }
 
-  private persistBuffer(): Promise<void> {
-    const snapshot = {
-      queue: [...this.queue],
-      inflight:
-        this.inflight === null
-          ? null
-          : { batchId: this.inflight.batchId, events: [...this.inflight.events] },
-    };
-
-    this.savePromise = this.savePromise
-      .then(() => this.bufferStore.save(snapshot))
-      .catch((error: unknown) => {
-        this.log?.error(`buffer save failed: ${String(error)}`);
-      });
-
-    return this.savePromise;
-  }
-
   public stop(): void {
     if (this.stopped) return;
 
@@ -608,20 +561,16 @@ export class TelemetryBridge implements vscode.Disposable {
 
   public async flush(signal?: AbortSignal, force = false): Promise<void> {
     if (this.flushing) return;
-    if (this.inflight === null && this.queue.length === 0) return;
+    if (!this.eventQueue.hasEvents) return;
     if (!force && Date.now() < this.nextAttemptAt) return;
 
     this.flushing = true;
-    if (this.inflight === null) {
-      this.inflight = {
-        batchId: randomUUID(),
-        events: this.queue.splice(0, MAX_BATCH_SIZE),
-      };
-      await this.persistBuffer();
+    const current = await this.eventQueue.takeNextBatch(MAX_BATCH_SIZE);
+    if (current === null) {
+      this.flushing = false;
+      return;
     }
-
-    const current = this.inflight;
-    const generation = this.bufferGeneration;
+    const generation = this.eventQueue.bufferGeneration;
 
     try {
       await this.client.postEventsBatch(
@@ -629,26 +578,25 @@ export class TelemetryBridge implements vscode.Disposable {
         signal,
       );
 
-      if (generation !== this.bufferGeneration) return;
+      if (generation !== this.eventQueue.bufferGeneration) return;
 
       const sent = current.events.length;
-      this.inflight = null;
+      this.eventQueue.acknowledge(current);
       this.consecutiveFailures = 0;
       this.nextAttemptAt = 0;
       this.lastSuccessfulSyncAt = Date.now();
       this.lastSyncError = null;
-      void this.persistBuffer();
 
       this.statusBarState.setSyncHealth('ok');
       this.log?.info(`flushed ${String(sent)} events`);
 
-      if (this.queue.length > 0) {
+      if (this.eventQueue.queuedCount > 0) {
         queueMicrotask(() => {
           void this.flush();
         });
       }
     } catch (error: unknown) {
-      if (generation !== this.bufferGeneration || signal?.aborted) return;
+      if (generation !== this.eventQueue.bufferGeneration || signal?.aborted) return;
 
       this.lastSyncError = error instanceof Error ? error.message : String(error);
       if (error instanceof MissingApiKeyError) {
@@ -667,8 +615,7 @@ export class TelemetryBridge implements vscode.Disposable {
 
       if (error instanceof TelemetryRequestError && !error.retryable && !error.isAuthError) {
         const dropped = current.events.length;
-        this.inflight = null;
-        void this.persistBuffer();
+        this.eventQueue.discard(current);
         this.log?.error(
           `dropped ${String(dropped)} events: rejected by server (${String(error.status)})`,
         );
@@ -683,7 +630,7 @@ export class TelemetryBridge implements vscode.Disposable {
       const message = error instanceof Error ? error.message : String(error);
       this.log?.error(
         `flush failed (${message}); inflight=${String(current.events.length)} ` +
-          `buffered=${String(this.queue.length)}`,
+          `buffered=${String(this.eventQueue.queuedCount)}`,
       );
     } finally {
       this.flushing = false;
