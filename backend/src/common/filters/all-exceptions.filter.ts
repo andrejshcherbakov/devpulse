@@ -10,8 +10,26 @@ import { type Request, type Response } from 'express';
 
 import { type ApiErrorResponse } from '@devpulse/lib';
 
+interface ResolvedException {
+  status: number;
+  message: string;
+  details?: unknown;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function safeStringify(value: unknown, fallback: string): string {
+  try {
+    const serialized: unknown = JSON.stringify(value);
+    return typeof serialized === 'string' ? serialized : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 @Catch()
-// Единый обработчик исключений форматирует ошибки API и записывает серверные ошибки в лог.
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
 
@@ -30,12 +48,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
         ...(details !== undefined && { details }),
       },
       timestamp: new Date().toISOString(),
-      path: request.url,
+      path: request.path,
     };
 
     if (status >= 500) {
       this.logger.error(
-        `${request.method} ${request.url} → ${String(status)}`,
+        `${request.method} ${request.path} → ${String(status)}`,
         exception instanceof Error ? exception.stack : String(exception),
       );
     }
@@ -43,33 +61,42 @@ export class AllExceptionsFilter implements ExceptionFilter {
     response.status(status).json(body);
   }
 
-  private resolveException(exception: unknown): {
-    status: number;
-    message: string;
-    details?: unknown;
-  } {
-    if (exception instanceof HttpException) {
-      const status = exception.getStatus();
-      const raw = exception.getResponse();
+  private resolveException(exception: unknown): ResolvedException {
+    if (!(exception instanceof HttpException)) {
+      return {
+        status: HttpStatus.INTERNAL_SERVER_ERROR,
+        message: 'Internal server error',
+      };
+    }
 
-      if (typeof raw === 'object' && 'message' in raw) {
-        const { message } = raw;
-        if (Array.isArray(message)) {
-          return {
-            status,
-            message: 'Validation failed',
-            details: message,
-          };
-        }
-        return { status, message: String(message) };
+    const status = exception.getStatus();
+    const raw: unknown = exception.getResponse();
+
+    if (typeof raw === 'string') {
+      return { status, message: raw };
+    }
+
+    if (isRecord(raw)) {
+      const { message } = raw;
+
+      // Nest's ValidationPipe returns `{ statusCode, message: string[], error }`.
+      if (Array.isArray(message)) {
+        return { status, message: 'Validation failed', details: message };
       }
 
-      return { status, message: typeof raw === 'string' ? raw : JSON.stringify(raw) };
+      // Most common case: a string. Return as-is, no coercion.
+      if (typeof message === 'string') {
+        return { status, message };
+      }
+
+      if (message !== undefined && message !== null) {
+        return { status, message: safeStringify(message, `HTTP ${String(status)}`) };
+      }
     }
 
     return {
-      status: HttpStatus.INTERNAL_SERVER_ERROR,
-      message: 'Internal server error',
+      status,
+      message: safeStringify(raw, `HTTP ${String(status)}`),
     };
   }
 }

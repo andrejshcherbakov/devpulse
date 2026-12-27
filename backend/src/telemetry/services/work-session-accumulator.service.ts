@@ -303,7 +303,8 @@ export class WorkSessionAccumulator {
 
     for (const rawSymbol of event.symbols) {
       const name = this.sanitizeSymbolName(rawSymbol.name);
-      if (name !== '') symbols.set(`${rawSymbol.kind}\u0000${name}`, { name, kind: rawSymbol.kind });
+      if (name !== '')
+        symbols.set(`${rawSymbol.kind}\u0000${name}`, { name, kind: rawSymbol.kind });
       if (symbols.size >= MAX_SYMBOLS_PER_FILE) break;
     }
 
@@ -311,7 +312,10 @@ export class WorkSessionAccumulator {
   }
 
   private sanitizeSymbolName(value: string): string {
-    return value.replaceAll(/[\r\n\t]+/g, ' ').trim().slice(0, MAX_SYMBOL_NAME_LENGTH);
+    return value
+      .replaceAll(/[\r\n\t]+/g, ' ')
+      .trim()
+      .slice(0, MAX_SYMBOL_NAME_LENGTH);
   }
 
   private topLanguage(buckets: Record<string, number> | null | undefined): string | null {

@@ -8,6 +8,7 @@ const execFileAsync = promisify(execFile);
 
 const GIT_TIMEOUT_MS = 3000;
 const DEBOUNCE_MS = 500;
+const FILES_LIST_LIMIT = 100;
 
 export interface GitCommitEvent {
   hash: string;
@@ -21,7 +22,7 @@ export interface GitCommitEvent {
 export class GitCommitWatcher implements vscode.Disposable {
   private readonly emitter = new vscode.EventEmitter<GitCommitEvent>();
   readonly onDidCommit = this.emitter.event;
-
+  private pendingProcess = false;
   private currentWorkspacePath: string | null = null;
   private currentGitDir: string | null = null;
   private watcher: vscode.FileSystemWatcher | null = null;
@@ -92,7 +93,11 @@ export class GitCommitWatcher implements vscode.Disposable {
   }
 
   private async process(): Promise<void> {
-    if (this.currentGitDir === null || this.isProcessing) return;
+    if (this.currentGitDir === null) return;
+    if (this.isProcessing) {
+      this.pendingProcess = true;
+      return;
+    }
 
     this.isProcessing = true;
     try {
@@ -118,6 +123,10 @@ export class GitCommitWatcher implements vscode.Disposable {
       this.emitter.fire(result);
     } finally {
       this.isProcessing = false;
+      if (this.pendingProcess) {
+        this.pendingProcess = false;
+        void this.process();
+      }
     }
   }
 
@@ -174,7 +183,7 @@ export class GitCommitWatcher implements vscode.Disposable {
         filesChanged: filesList.length,
         insertions,
         deletions,
-        filesList: filesList.slice(0, 10),
+        filesList: filesList.slice(0, FILES_LIST_LIMIT),
       };
     } catch (error) {
       this.log?.info(`read failed: ${String(error)}`);

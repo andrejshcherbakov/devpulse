@@ -2,7 +2,8 @@ import type * as vscode from 'vscode';
 
 import type { TelemetryEventDto } from '@devpulse/lib';
 
-const BUFFER_KEY = 'devpulse.telemetryBuffer';
+import { STORAGE } from '../keys';
+
 export const MAX_BUFFER_SIZE = 500;
 
 export interface BufferedTelemetryBatch {
@@ -66,7 +67,7 @@ export class TelemetryBufferStore {
   ) {}
 
   public load(): TelemetryBufferState {
-    const data = this.storage.get(BUFFER_KEY);
+    const data = this.storage.get(STORAGE.telemetryBuffer);
 
     if (data === undefined) return { queue: [], inflight: null };
 
@@ -90,12 +91,11 @@ export class TelemetryBufferStore {
       this.log?.warn(`Buffer overflow: dropping ${String(limited.dropped)} oldest events`);
     }
 
-    await this.storage.update(BUFFER_KEY, limited.state);
+    await this.storage.update(STORAGE.telemetryBuffer, limited.state);
   }
 
   public async clear(): Promise<void> {
-    // VS Code removes a globalState entry when its value is undefined.
     // eslint-disable-next-line unicorn/no-useless-undefined
-    await this.storage.update(BUFFER_KEY, undefined);
+    await this.storage.update(STORAGE.telemetryBuffer, undefined);
   }
 }

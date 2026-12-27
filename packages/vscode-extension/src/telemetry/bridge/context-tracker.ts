@@ -56,10 +56,11 @@ export class ContextTracker implements vscode.Disposable {
 
     this.graceTimer = setTimeout(() => {
       this.graceTimer = undefined;
-
       if (this.branchValue !== null) {
         this.log?.info(`context loss grace expired, ending session on ${this.branchValue}`);
         this.emitter.fire();
+        this.branchValue = null;
+        this.remoteUrlValue = null;
       }
     }, CONTEXT_LOSS_GRACE_MS);
   }

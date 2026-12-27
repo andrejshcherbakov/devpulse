@@ -6,7 +6,7 @@ import type * as vscode from 'vscode';
 import type { TelemetryEventDto } from '@devpulse/lib';
 
 import { requireApiBaseUrl } from '../configuration.js';
-import { DEVPULSE_API_KEY_SECRET } from '../secret-keys.js';
+import { SECRETS } from '../keys.js';
 
 import { TelemetryRequestError } from './telemetry-request-error.js';
 
@@ -165,7 +165,7 @@ export class TelemetryApiClient {
   }
 
   private async requireApiKey(): Promise<string> {
-    const apiKey = await this.context.secrets.get(DEVPULSE_API_KEY_SECRET);
+    const apiKey = await this.context.secrets.get(SECRETS.apiKey);
     if (apiKey === undefined || apiKey.trim().length === 0) {
       throw new MissingApiKeyError();
     }

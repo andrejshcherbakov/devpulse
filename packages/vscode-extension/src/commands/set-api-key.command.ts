@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 
 import { getApiUrlConfigurationError } from '../configuration.js';
-import { DEVPULSE_API_KEY_SECRET } from '../secret-keys.js';
+import { SECRETS } from '../keys.js';
 import type { StatusBarState } from '../status-bar/status-bar-state.js';
 import { TelemetryApiClient } from '../telemetry/api-client.js';
 import type { TelemetryBridge } from '../telemetry/telemetry-bridge.js';
@@ -42,7 +42,7 @@ export function registerSetApiKeyCommand(
       return;
     }
 
-    await context.secrets.store(DEVPULSE_API_KEY_SECRET, apiKey.trim());
+    await context.secrets.store(SECRETS.apiKey, apiKey.trim());
 
     const apiConfigurationError = getApiUrlConfigurationError();
     if (apiConfigurationError !== null) {

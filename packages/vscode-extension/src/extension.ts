@@ -20,8 +20,14 @@ import {
   shouldSendSymbolNames,
 } from './configuration.js';
 import { GitContextProvider } from './git-context.js';
-import { DEVPULSE_API_KEY_SECRET } from './secret-keys.js';
-import { TRACKING_PAUSED_STORAGE_KEY } from './storage-keys.js';
+import { SECRETS, STORAGE } from './keys.js';
+
+type BasicBlocker =
+  | 'tracking-disabled'
+  | 'workspace-untrusted'
+  | 'telemetry-disabled'
+  | 'missing-key'
+  | 'api-unconfigured';
 
 const DEACTIVATE_FLUSH_TIMEOUT_MS = 3000;
 
@@ -32,22 +38,24 @@ interface TelemetrySession extends vscode.Disposable {
 let session: TelemetrySession | undefined;
 let extensionOutputChannel: vscode.LogOutputChannel | undefined;
 
-function canStartTelemetry(apiKeyConfigured: boolean): boolean {
-  return (
-    isTrackingEnabled() &&
-    apiKeyConfigured &&
-    getApiUrlConfigurationError() === null &&
-    vscode.workspace.isTrusted &&
-    vscode.env.isTelemetryEnabled
-  );
-}
+const getBasicBlocker = (apiKeyConfigured: boolean): BasicBlocker | null => {
+  if (!isTrackingEnabled()) return 'tracking-disabled';
+  if (!vscode.workspace.isTrusted) return 'workspace-untrusted';
+  if (!vscode.env.isTelemetryEnabled) return 'telemetry-disabled';
+  if (!apiKeyConfigured) return 'missing-key';
+  if (getApiUrlConfigurationError() !== null) return 'api-unconfigured';
+  return null;
+};
+
+const canStartTelemetry = (apiKeyConfigured: boolean): boolean =>
+  getBasicBlocker(apiKeyConfigured) === null;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const outputChannel = vscode.window.createOutputChannel('DevPulse', { log: true });
   extensionOutputChannel = outputChannel;
   const state = new StatusBarState();
-  state.setPaused(context.globalState.get<boolean>(TRACKING_PAUSED_STORAGE_KEY, false));
-  const storedApiKey = await context.secrets.get(DEVPULSE_API_KEY_SECRET);
+  state.setPaused(context.globalState.get<boolean>(STORAGE.trackingPaused, false));
+  const storedApiKey = await context.secrets.get(SECRETS.apiKey);
   let apiKeyConfigured = storedApiKey !== undefined && storedApiKey.trim().length > 0;
   if (!apiKeyConfigured) {
     state.setSyncHealth('missing-key');
@@ -79,17 +87,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(statsPoller);
 
   const getTrackingBlocker = (): TrackingBlockReason | null => {
-    if (!isTrackingEnabled()) return 'tracking-disabled';
-    if (!vscode.workspace.isTrusted) return 'workspace-untrusted';
-    if (!vscode.env.isTelemetryEnabled) return 'telemetry-disabled';
-    if (!apiKeyConfigured) return 'missing-key';
-    if (getApiUrlConfigurationError() !== null) return 'api-unconfigured';
+    const basic = getBasicBlocker(apiKeyConfigured);
+    if (basic !== null) return basic;
     if (!vscode.workspace.workspaceFolders?.length) return 'no-workspace';
-
     const gitContext = gitContextProvider.currentContext;
     if (gitContext.workspaceFolderPath === null) return 'initializing';
     if (gitContext.gitBranch === null) return 'no-git';
-
     return null;
   };
 

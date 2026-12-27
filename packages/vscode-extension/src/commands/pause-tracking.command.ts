@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 
+import { STORAGE } from '../keys.js';
 import type { StatusBarState } from '../status-bar/status-bar-state.js';
-import { TRACKING_PAUSED_STORAGE_KEY } from '../storage-keys.js';
 import type { TelemetryBridge } from '../telemetry/telemetry-bridge.js';
 
 export function registerPauseTrackingCommand(
@@ -12,7 +12,7 @@ export function registerPauseTrackingCommand(
   return vscode.commands.registerCommand('devpulse.pauseTracking', async () => {
     if (state.isPaused) return;
 
-    await context.globalState.update(TRACKING_PAUSED_STORAGE_KEY, true);
+    await context.globalState.update(STORAGE.trackingPaused, true);
     state.setPaused(true);
     getBridge()?.pause();
 

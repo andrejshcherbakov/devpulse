@@ -16,6 +16,9 @@ export class TelemetryEvent extends AppBaseEntity<'telemetryEvents'> {
   @Column({ type: 'varchar', name: 'git_branch', length: 255, nullable: true })
   public gitBranch!: string | null;
 
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  public type!: string | null;
+
   @Column({ name: 'event_timestamp', type: 'timestamptz' })
   public eventTimestamp!: Date;
 
@@ -25,8 +28,11 @@ export class TelemetryEvent extends AppBaseEntity<'telemetryEvents'> {
   @Column({ name: 'idle_seconds', type: 'int', default: 0 })
   public idleSeconds!: number;
 
-  @Column({ name: 'files_changed', type: 'jsonb', default: [] })
-  public filesChanged!: Array<string>;
+  @Column({ name: 'files_list', type: 'jsonb', default: [] })
+  public filesList!: Array<string>;
+
+  @Column({ name: 'files_changed_count', type: 'int', nullable: true })
+  public filesChangedCount!: number | null;
 
   @Column({ name: 'file_extensions', type: 'jsonb', default: [] })
   public fileExtensions!: Array<string>;
@@ -103,4 +109,10 @@ export class TelemetryEvent extends AppBaseEntity<'telemetryEvents'> {
 
   @Column({ name: 'deletions', type: 'int', nullable: true })
   public deletions!: number | null;
+
+  @Column({ name: 'ai_tool', type: 'varchar', length: 64, nullable: true })
+  public aiTool!: string | null;
+
+  @Column({ name: 'ai_estimated', type: 'boolean', nullable: true })
+  public aiEstimated!: boolean | null;
 }

@@ -10,6 +10,12 @@ import { User } from '../../users/entities/user.entity';
 
 const LATENCY_THRESHOLD_MS = 100;
 
+interface LlmRow {
+  user_llm_provider: 'openrouter' | 'openai' | 'custom' | null;
+  user_llm_model: string | null;
+  hasKey: boolean;
+}
+
 @Injectable()
 export class PipelineHealthService {
   private readonly logger = new Logger(PipelineHealthService.name);
@@ -24,22 +30,9 @@ export class PipelineHealthService {
 
   public async getForUser(userId: TypeId<'users'>): Promise<PipelineHealth> {
     const [lastEvent, queueMetrics, llmInfo, latencyMs] = await Promise.all([
-      this.sessionRepo.findOne({
-        where: { userId },
-        order: { endedAt: 'DESC' },
-        select: ['startedAt', 'endedAt'],
-      }),
-      this.telemetryQueue.getQueueMetrics(),
-      this.userRepo
-        .createQueryBuilder('user')
-        .select(['user.llmProvider', 'user.llmModel'])
-        .addSelect('(user.openai_key IS NOT NULL)', 'hasKey')
-        .where('user.id = :userId', { userId })
-        .getRawOne<{
-          user_llm_provider: 'openrouter' | 'openai' | 'custom' | null;
-          user_llm_model: string | null;
-          hasKey: boolean;
-        }>(),
+      this.loadLastEvent(userId),
+      this.loadQueueMetrics(),
+      this.loadLlmInfo(userId),
       this.measureDbLatency(),
     ]);
 
@@ -55,22 +48,75 @@ export class PipelineHealthService {
         lastEventAt: lastEventAt?.toISOString() ?? null,
         minutesSinceLastEvent,
       },
-      bullmq: {
-        waiting: queueMetrics.waiting,
-        active: queueMetrics.active,
-        failed: queueMetrics.failed,
-        status: queueMetrics.failed === 0 ? 'operational' : 'degraded',
-      },
+      bullmq: queueMetrics
+        ? {
+            waiting: queueMetrics.waiting,
+            active: queueMetrics.active,
+            failed: queueMetrics.failed,
+            status: queueMetrics.failed === 0 ? 'operational' : 'degraded',
+          }
+        : { waiting: 0, active: 0, failed: 0, status: 'down' },
       postgres: {
         latencyMs: latencyMs ?? 0,
-        status: latencyMs !== null && latencyMs < LATENCY_THRESHOLD_MS ? 'operational' : 'degraded',
+        status:
+          latencyMs === null
+            ? 'down'
+            : latencyMs < LATENCY_THRESHOLD_MS
+              ? 'operational'
+              : 'degraded',
       },
-      llm: {
-        status: llmInfo?.hasKey ? 'operational' : 'unconfigured',
-        provider: llmInfo?.user_llm_provider ?? null,
-        model: llmInfo?.user_llm_model ?? null,
-      },
+      llm: llmInfo
+        ? {
+            status: llmInfo.hasKey ? 'operational' : 'unconfigured',
+            provider: llmInfo.user_llm_provider ?? null,
+            model: llmInfo.user_llm_model ?? null,
+          }
+        : { status: 'down', provider: null, model: null },
     };
+  }
+
+  private async loadLastEvent(
+    userId: TypeId<'users'>,
+  ): Promise<Pick<WorkSession, 'startedAt' | 'endedAt'> | null> {
+    try {
+      return await this.sessionRepo.findOne({
+        where: { userId },
+        order: { endedAt: 'DESC' },
+        select: ['startedAt', 'endedAt'],
+      });
+    } catch (error) {
+      this.logger.warn('Last telemetry session lookup failed', error);
+      return null;
+    }
+  }
+
+  private async loadQueueMetrics(): Promise<{
+    waiting: number;
+    active: number;
+    failed: number;
+  } | null> {
+    try {
+      return await this.telemetryQueue.getQueueMetrics();
+    } catch (error) {
+      this.logger.warn('BullMQ metrics lookup failed', error);
+      return null;
+    }
+  }
+
+  private async loadLlmInfo(userId: TypeId<'users'>): Promise<LlmRow | null> {
+    try {
+      return (
+        (await this.userRepo
+          .createQueryBuilder('user')
+          .select(['user.llmProvider', 'user.llmModel'])
+          .addSelect('(user.openai_key IS NOT NULL)', 'hasKey')
+          .where('user.id = :userId', { userId })
+          .getRawOne<LlmRow>()) ?? null
+      );
+    } catch (error) {
+      this.logger.warn('LLM configuration lookup failed', error);
+      return null;
+    }
   }
 
   private async measureDbLatency(): Promise<number | null> {

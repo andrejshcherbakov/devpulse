@@ -31,20 +31,25 @@ export interface WorkingTreeChange {
   status: WorkingTreeStatus;
 }
 
+export const TELEMETRY_EVENT_TYPES = [
+  'heartbeat',
+  'file_save',
+  'file_switch',
+  'idle_start',
+  'idle_end',
+  'session_end',
+  'terminal_command',
+  'task_run',
+  'git_commit',
+  'ai_interaction',
+  'working_tree',
+  'symbol_touch',
+] as const;
+
+export type TelemetryEventType = (typeof TELEMETRY_EVENT_TYPES)[number];
+
 export interface TelemetryEventDto {
-  type:
-    | 'heartbeat'
-    | 'file_save'
-    | 'file_switch'
-    | 'idle_start'
-    | 'idle_end'
-    | 'session_end'
-    | 'terminal_command'
-    | 'task_run'
-    | 'git_commit'
-    | 'ai_interaction'
-    | 'working_tree'
-    | 'symbol_touch';
+  type: TelemetryEventType;
 
   gitBranch: string | null;
   gitRemoteUrl?: string;

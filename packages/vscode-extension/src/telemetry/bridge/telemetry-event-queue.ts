@@ -10,11 +10,6 @@ import {
   TelemetryBufferStore,
 } from '../buffer-store.js';
 
-/**
- * Owns the durable telemetry queue. Network delivery deliberately remains in
- * TelemetryBridge, which decides when it is safe to send and how to report
- * failures to the UI.
- */
 export class TelemetryEventQueue {
   private readonly store: TelemetryBufferStore;
   private queue: Array<TelemetryEventDto> = [];
@@ -22,7 +17,10 @@ export class TelemetryEventQueue {
   private generation = 0;
   private savePromise: Promise<void> = Promise.resolve();
 
-  constructor(storage: vscode.Memento, private readonly log?: vscode.LogOutputChannel) {
+  constructor(
+    storage: vscode.Memento,
+    private readonly log?: vscode.LogOutputChannel,
+  ) {
     this.store = new TelemetryBufferStore(storage, log);
   }
 
@@ -87,6 +85,10 @@ export class TelemetryEventQueue {
     this.inflight = null;
     await this.savePromise;
     await this.store.clear();
+
+    if (this.queue.length > 0) {
+      await this.persist();
+    }
   }
 
   public waitForPersistence(): Promise<void> {

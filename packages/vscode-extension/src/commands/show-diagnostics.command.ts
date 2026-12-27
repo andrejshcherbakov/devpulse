@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import { DEVPULSE_API_KEY_SECRET } from '../secret-keys.js';
+import { SECRETS } from '../keys.js';
 import type { StatusBarState } from '../status-bar/status-bar-state.js';
 import type { TelemetryBridge } from '../telemetry/telemetry-bridge.js';
 
@@ -18,7 +18,7 @@ export function registerShowDiagnosticsCommand(
   return vscode.commands.registerCommand('devpulse.showDiagnostics', async () => {
     outputChannel.show();
 
-    const key = await context.secrets.get(DEVPULSE_API_KEY_SECRET);
+    const key = await context.secrets.get(SECRETS.apiKey);
     const config = vscode.workspace.getConfiguration('devpulse');
     const apiUrl = config.get<string>('apiUrl');
     const dashboardUrl = config.get<string>('dashboardUrl');

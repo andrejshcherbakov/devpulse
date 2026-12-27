@@ -50,17 +50,15 @@ export class TerminalMonitor implements vscode.Disposable {
   }
 
   private onEnd(event: vscode.TerminalShellExecutionEndEvent): void {
+    const startedAt = this.startedAt.get(event.execution) ?? Date.now();
+    this.startedAt.delete(event.execution);
+
     const command = event.execution.commandLine.value.trim();
     if (!command) return;
 
     const finishedAt = Date.now();
 
-    const startedAt = this.startedAt.get(event.execution) ?? finishedAt;
-
-    this.startedAt.delete(event.execution);
-
     const durationMs = Math.max(0, finishedAt - startedAt);
-
     const cwd = toWorkspaceRelativeCwd(event.execution.cwd);
 
     const sanitizedCommand = sanitizeCommand(command);

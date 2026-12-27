@@ -15,6 +15,7 @@ import {
 } from 'class-validator';
 
 import {
+  TELEMETRY_EVENT_TYPES,
   type TelemetryEventDto,
   TOUCHED_SYMBOL_KINDS,
   type TouchedSymbol,
@@ -41,7 +42,10 @@ class TouchedSymbolItemDto implements TouchedSymbol {
   @MaxLength(160)
   public name!: string;
 
-  @ApiProperty({ description: 'Structural kind reported by the VS Code language provider', enum: TOUCHED_SYMBOL_KINDS })
+  @ApiProperty({
+    description: 'Structural kind reported by the VS Code language provider',
+    enum: TOUCHED_SYMBOL_KINDS,
+  })
   @IsIn(TOUCHED_SYMBOL_KINDS)
   public kind!: TouchedSymbolKind;
 }
@@ -49,44 +53,20 @@ class TouchedSymbolItemDto implements TouchedSymbol {
 export class TelemetryEventItemDto implements TelemetryEventDto {
   @ApiProperty({
     description: 'Event type',
-    enum: [
-      'heartbeat',
-      'file_save',
-      'file_switch',
-      'idle_start',
-      'idle_end',
-      'session_end',
-      'terminal_command',
-      'task_run',
-      'git_commit',
-      'ai_interaction',
-      'working_tree',
-      'symbol_touch',
-    ],
+    enum: TELEMETRY_EVENT_TYPES,
   })
-  @IsIn([
-    'heartbeat',
-    'file_save',
-    'file_switch',
-    'idle_start',
-    'idle_end',
-    'session_end',
-    'terminal_command',
-    'task_run',
-    'git_commit',
-    'ai_interaction',
-    'working_tree',
-    'symbol_touch',
-  ])
+  @IsIn(TELEMETRY_EVENT_TYPES)
   public type!: TelemetryEventDto['type'];
 
   @ApiProperty({ description: 'Git branch name (e.g., main, develop)' })
   @IsString()
+  @MaxLength(255)
   @IsOptional()
   public gitBranch!: string | null;
 
   @ApiProperty({ description: 'Git remote origin URL (e.g. github.com/org/repo.git)' })
   @IsString()
+  @MaxLength(2048)
   @IsOptional()
   public gitRemoteUrl?: string;
 
@@ -102,6 +82,7 @@ export class TelemetryEventItemDto implements TelemetryEventDto {
 
   @ApiProperty({ description: 'Programming language' })
   @IsString()
+  @MaxLength(64)
   @IsOptional()
   public language?: string;
 
@@ -126,21 +107,25 @@ export class TelemetryEventItemDto implements TelemetryEventDto {
 
   @ApiProperty({ description: 'VS Code machine identifier', required: false })
   @IsString()
+  @MaxLength(64)
   @IsOptional()
   public machineId?: string;
 
   @ApiProperty({ description: 'VS Code session identifier', required: false })
   @IsString()
+  @MaxLength(64)
   @IsOptional()
   public sessionId?: string;
 
   @ApiProperty({ description: 'Sanitized terminal command text', required: false })
   @IsString()
+  @MaxLength(500)
   @IsOptional()
   public command?: string;
 
   @ApiProperty({ description: 'Working directory of the command', required: false })
   @IsString()
+  @MaxLength(500)
   @IsOptional()
   public commandCwd?: string | null;
 
@@ -151,26 +136,34 @@ export class TelemetryEventItemDto implements TelemetryEventDto {
 
   @ApiProperty({ description: 'Task name from Tasks API', required: false })
   @IsString()
+  @MaxLength(255)
   @IsOptional()
   public taskName?: string;
 
   @ApiProperty({ description: 'Task source (npm, typescript, gulp, shell, ...)', required: false })
   @IsString()
+  @MaxLength(100)
   @IsOptional()
   public taskSource?: string;
 
   @ApiProperty({ description: 'Commit SHA', required: false })
   @IsString()
+  @MaxLength(40)
   @IsOptional()
   public commitHash?: string;
 
   @ApiProperty({ description: 'Commit message subject', required: false })
   @IsString()
+  @MaxLength(500)
   @IsOptional()
   public commitMessage?: string;
 
-  @ApiProperty({ description: 'Files changed in commit', required: false })
+  @ApiProperty({
+    description: 'Files changed in commit (full count, may exceed filesList length)',
+    required: false,
+  })
   @IsInt()
+  @Min(0)
   @IsOptional()
   public filesChanged?: number;
 
@@ -194,6 +187,7 @@ export class TelemetryEventItemDto implements TelemetryEventDto {
 
   @ApiProperty({ description: 'Specific AI tool used (copilot, claude, etc.)', required: false })
   @IsString()
+  @MaxLength(64)
   @IsOptional()
   public aiTool?: string;
 
@@ -218,7 +212,8 @@ export class TelemetryEventItemDto implements TelemetryEventDto {
   public workingTreeChanges?: Array<WorkingTreeChangeItemDto>;
 
   @ApiProperty({
-    description: 'Touched source-code symbols and their structural kinds; source code is not included',
+    description:
+      'Touched source-code symbols and their structural kinds; source code is not included',
     type: [TouchedSymbolItemDto],
     required: false,
   })
@@ -231,14 +226,19 @@ export class TelemetryEventItemDto implements TelemetryEventDto {
 }
 
 export class IngestTelemetryBatchRequestDto {
-  @ApiProperty({ type: [TelemetryEventItemDto] })
   @IsArray()
+  @ArrayMaxSize(200)
   @ValidateNested({ each: true })
   @Type(() => TelemetryEventItemDto)
   public events!: Array<TelemetryEventItemDto>;
 
-  @ApiProperty({ description: 'Stable batch id for idempotent retries', required: false })
+  @ApiProperty({
+    description:
+      'Client-stable id for idempotent retries. The VS Code extension always sends this. If omitted, BullMQ assigns a new job id and retries of the same payload can duplicate.',
+    required: false,
+  })
   @IsString()
+  @MaxLength(128)
   @IsOptional()
   public batchId?: string;
 }
