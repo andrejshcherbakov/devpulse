@@ -3,20 +3,6 @@ import { type ApiErrorResponse, type ApiSuccessResponse } from '@devpulse/lib';
 
 export type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
-export function buildApiUrl(path: string, params?: QueryParams): string {
-  const baseUrl = env.NEXT_PUBLIC_API_URL.replace(/\/$/, '');
-  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  const url = new URL(`${baseUrl}${normalizedPath}`);
-
-  for (const [key, value] of Object.entries(params ?? {})) {
-    if (value !== null && value !== undefined) {
-      url.searchParams.set(key, String(value));
-    }
-  }
-
-  return url.toString();
-}
-
 export class ApiClientError extends Error {
   public readonly status: number;
   public readonly details?: unknown;
@@ -29,21 +15,72 @@ export class ApiClientError extends Error {
   }
 }
 
-interface RequestOptions {
-  authToken?: string;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
 }
 
-interface GetOptions extends RequestOptions {
+function isApiSuccess<T>(body: unknown): body is ApiSuccessResponse<T> {
+  return isRecord(body) && body.success === true && 'data' in body;
+}
+
+function isApiError(body: unknown): body is ApiErrorResponse {
+  return isRecord(body) && body.success === false && isRecord(body.error);
+}
+
+async function safeJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+function describeError(response: Response, body: unknown): { message: string; details?: unknown } {
+  if (isApiError(body)) {
+    return { message: body.error.message, details: body.error.details };
+  }
+  return { message: `Request failed (${String(response.status)})` };
+}
+
+function trimTrailingSlashes(value: string): string {
+  return value.replace(/\/+$/, '');
+}
+
+export function buildApiUrl(path: string, params?: QueryParams): string {
+  const baseUrl = trimTrailingSlashes(env.NEXT_PUBLIC_API_URL);
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const url = new URL(`${baseUrl}${normalizedPath}`);
+
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== null && value !== undefined) {
+      url.searchParams.set(key, String(value));
+    }
+  }
+
+  return url.toString();
+}
+
+export interface RequestOptions {
+  authToken?: string;
+  signal?: AbortSignal;
+}
+
+export interface GetOptions extends RequestOptions {
   params?: QueryParams;
 }
 
-export async function readJson<TResponse>(response: Response): Promise<TResponse> {
-  const body = (await response.json()) as ApiSuccessResponse<TResponse> | ApiErrorResponse;
+function buildHeaders(options: RequestOptions, withBody: boolean): HeadersInit {
+  const headers: Record<string, string> = {};
+  if (withBody) headers['Content-Type'] = 'application/json';
+  if (options.authToken) headers.Authorization = `Bearer ${options.authToken}`;
+  return headers;
+}
 
-  if (!response.ok || body.success !== true) {
-    const message =
-      body.success === false ? body.error.message : `Request failed (${response.status})`;
-    const details = body.success === false ? body.error.details : undefined;
+export async function readJson<TResponse>(response: Response): Promise<TResponse> {
+  const body = await safeJson(response);
+
+  if (!response.ok || !isApiSuccess<TResponse>(body)) {
+    const { message, details } = describeError(response, body);
     throw new ApiClientError(message, response.status, details);
   }
 
@@ -57,12 +94,10 @@ export async function postJson<TResponse, TRequest>(
 ): Promise<TResponse> {
   const response = await fetch(buildApiUrl(path), {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.authToken ? { Authorization: `Bearer ${options.authToken}` } : {}),
-    },
+    headers: buildHeaders(options, true),
     credentials: 'include',
     body: JSON.stringify(payload),
+    signal: options.signal,
   });
 
   return readJson<TResponse>(response);
@@ -74,11 +109,9 @@ export async function getJson<TResponse>(
 ): Promise<TResponse> {
   const response = await fetch(buildApiUrl(path, options.params), {
     method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.authToken ? { Authorization: `Bearer ${options.authToken}` } : {}),
-    },
+    headers: buildHeaders(options, false),
     credentials: 'include',
+    signal: options.signal,
   });
 
   return readJson<TResponse>(response);
@@ -90,11 +123,9 @@ export async function deleteJson<TResponse>(
 ): Promise<TResponse> {
   const response = await fetch(buildApiUrl(path), {
     method: 'DELETE',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.authToken ? { Authorization: `Bearer ${options.authToken}` } : {}),
-    },
+    headers: buildHeaders(options, false),
     credentials: 'include',
+    signal: options.signal,
   });
 
   return readJson<TResponse>(response);
@@ -107,12 +138,10 @@ export async function patchJson<TResponse, TRequest>(
 ): Promise<TResponse> {
   const response = await fetch(buildApiUrl(path), {
     method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.authToken ? { Authorization: `Bearer ${options.authToken}` } : {}),
-    },
+    headers: buildHeaders(options, true),
     credentials: 'include',
     body: JSON.stringify(payload),
+    signal: options.signal,
   });
 
   return readJson<TResponse>(response);
@@ -121,15 +150,15 @@ export async function patchJson<TResponse, TRequest>(
 export async function getBlob(path: string, options: GetOptions = {}): Promise<Blob> {
   const response = await fetch(buildApiUrl(path, options.params), {
     method: 'GET',
-    headers: {
-      ...(options.authToken ? { Authorization: `Bearer ${options.authToken}` } : {}),
-    },
+    headers: buildHeaders(options, false),
     credentials: 'include',
+    signal: options.signal,
   });
 
   if (!response.ok) {
-    const body = (await response.json()) as ApiErrorResponse;
-    throw new ApiClientError(body.error.message, response.status, body.error.details);
+    const body = await safeJson(response);
+    const { message, details } = describeError(response, body);
+    throw new ApiClientError(message, response.status, details);
   }
 
   return response.blob();

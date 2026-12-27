@@ -41,14 +41,14 @@ export interface PipelineHealth {
     waiting: number;
     active: number;
     failed: number;
-    status: 'operational' | 'degraded';
+    status: 'operational' | 'degraded' | 'down';
   };
   postgres: {
     latencyMs: number;
-    status: 'operational' | 'degraded';
+    status: 'operational' | 'degraded' | 'down';
   };
   llm: {
-    status: 'operational' | 'unconfigured';
+    status: 'operational' | 'unconfigured' | 'down';
     provider: 'openrouter' | 'openai' | 'custom' | null;
     model: string | null;
   };

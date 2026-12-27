@@ -413,7 +413,7 @@ export class TelemetryWorker implements OnModuleInit, OnModuleDestroy {
         : event.filePath
           ? [event.filePath]
           : [];
-    const filesChanged = rawFiles
+    const filesList = rawFiles
       .map((filePath) => normalizeWorkspaceFilePath(filePath))
       .filter((filePath): filePath is string => filePath !== null);
 
@@ -421,11 +421,13 @@ export class TelemetryWorker implements OnModuleInit, OnModuleDestroy {
       user,
       project,
       session,
+      type: event.type,
       gitBranch: branch,
       eventTimestamp: time,
       activeSeconds: 0,
       idleSeconds: idleCreditSec,
-      filesChanged,
+      filesList,
+      filesChangedCount: event.filesChanged ?? filesList.length,
       fileExtensions: event.language ? [event.language] : [],
       machineId: event.machineId ?? null,
       vscodeSessionId: event.sessionId ?? null,
@@ -438,6 +440,8 @@ export class TelemetryWorker implements OnModuleInit, OnModuleDestroy {
       commitMessage: event.commitMessage ?? null,
       insertions: event.insertions ?? null,
       deletions: event.deletions ?? null,
+      aiTool: event.aiTool ?? null,
+      aiEstimated: event.aiEstimated ?? null,
     });
     rawEvent.id = typeIdGenerator('telemetryEvents');
 

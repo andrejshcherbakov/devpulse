@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-import { DEVPULSE_API_KEY_SECRET } from '../secret-keys.js';
+import { SECRETS } from '../keys.js';
 import type { StatusBarState } from '../status-bar/status-bar-state.js';
 import type { TelemetryBridge } from '../telemetry/telemetry-bridge.js';
 
@@ -25,7 +25,7 @@ export function registerClearApiKeyCommand(
       bridge.stop();
       await bridge.clearBufferedEvents();
     }
-    await context.secrets.delete(DEVPULSE_API_KEY_SECRET);
+    await context.secrets.delete(SECRETS.apiKey);
     onApiKeyChanged(false);
     state.setSyncHealth('missing-key');
     state.setStatsHealth('missing-key');

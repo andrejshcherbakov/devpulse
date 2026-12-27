@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 
-const CONFIG_NAMESPACE = 'devpulse';
+import { CONFIG_NAMESPACE } from './keys';
+
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 function configuredString(key: string): string {

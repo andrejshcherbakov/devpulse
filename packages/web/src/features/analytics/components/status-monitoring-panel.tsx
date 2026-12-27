@@ -51,36 +51,53 @@ export function StatusMonitoringPanel(): JSX.Element | null {
       name: 'BullMQ Event Ingestion',
       status: health.bullmq.status,
       metric:
-        health.bullmq.failed > 0
+        health.bullmq.status === 'down'
           ? locale === 'pl'
-            ? `${String(health.bullmq.failed)} nieudanych zadań`
-            : `${String(health.bullmq.failed)} failed jobs`
-          : locale === 'pl'
-            ? `${String(health.bullmq.waiting)} oczekuje · ${String(health.bullmq.active)} aktywnych`
-            : `${String(health.bullmq.waiting)} waiting · ${String(health.bullmq.active)} active`,
+            ? 'Kolejka niedostępna'
+            : 'Queue unavailable'
+          : health.bullmq.failed > 0
+            ? locale === 'pl'
+              ? `${String(health.bullmq.failed)} nieudanych zadań`
+              : `${String(health.bullmq.failed)} failed jobs`
+            : locale === 'pl'
+              ? `${String(health.bullmq.waiting)} oczekuje · ${String(health.bullmq.active)} aktywnych`
+              : `${String(health.bullmq.waiting)} waiting · ${String(health.bullmq.active)} active`,
       icon: Cpu,
     },
     {
       name: 'PostgreSQL & Cache',
       status: health.postgres.status,
       metric:
-        locale === 'pl'
-          ? `${String(health.postgres.latencyMs)}ms opóźnienia zapytania`
-          : `${String(health.postgres.latencyMs)}ms query latency`,
+        health.postgres.status === 'down'
+          ? locale === 'pl'
+            ? 'Baza niedostępna'
+            : 'Database unavailable'
+          : locale === 'pl'
+            ? `${String(health.postgres.latencyMs)}ms opóźnienia zapytania`
+            : `${String(health.postgres.latencyMs)}ms query latency`,
       icon: Database,
     },
     {
       name: 'AI Provider',
-      status: health.llm.status === 'operational' ? 'operational' : 'idle',
+      status:
+        health.llm.status === 'operational'
+          ? 'operational'
+          : health.llm.status === 'down'
+            ? 'down'
+            : 'idle',
       metric:
-        health.llm.status === 'operational' && health.llm.provider
-          ? `${PROVIDER_LABELS[health.llm.provider]}${health.llm.model ? ` · ${health.llm.model}` : ''}`
-          : 'Not configured — open Settings',
+        health.llm.status === 'down'
+          ? locale === 'pl'
+            ? 'Konfiguracja niedostępna'
+            : 'Configuration unavailable'
+          : health.llm.status === 'operational' && health.llm.provider
+            ? `${PROVIDER_LABELS[health.llm.provider]}${health.llm.model ? ` · ${health.llm.model}` : ''}`
+            : 'Not configured — open Settings',
       icon: health.llm.status === 'operational' ? CheckCircle2 : AlertCircle,
     },
   ] as const;
 
-  const anyDegraded = services.some((s) => s.status === 'degraded');
+  const anyDegraded = services.some((s) => s.status === 'degraded' || s.status === 'down');
   const allOperational = services.every((s) => s.status === 'operational');
 
   const overallLabel = anyDegraded
@@ -133,7 +150,7 @@ export function StatusMonitoringPanel(): JSX.Element | null {
             const dotColor =
               srv.status === 'operational'
                 ? 'bg-brand shadow-[0_0_8px_rgba(21,255,171,0.5)]'
-                : srv.status === 'degraded'
+                : srv.status === 'degraded' || srv.status === 'down'
                   ? 'bg-red-coral'
                   : 'bg-yellow-amber';
             return (

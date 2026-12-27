@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import * as vscode from 'vscode';
 
-import type { TelemetryEventDto } from '@devpulse/lib';
+import type { TelemetryEventDto, TelemetryEventType } from '@devpulse/lib';
 
 import type { ActivityMonitor, ActivityState } from '../activity-monitor.js';
 import {
@@ -24,7 +24,7 @@ import { type StatusBarState } from '../status-bar/status-bar-state.js';
 import { isTrackedWorkspaceFileUri } from '../utils/tracked-documents.js';
 
 import { ContextTracker } from './bridge/context-tracker.js';
-import { createEvent, type EventPartial, type TelemetryEventType } from './bridge/event-factory.js';
+import { createEvent, type EventPartial } from './bridge/event-factory.js';
 import { FlushScheduler } from './bridge/flush-scheduler.js';
 import { PendingBuffer } from './bridge/pending-buffer.js';
 import { TelemetryEventQueue } from './bridge/telemetry-event-queue.js';
@@ -165,11 +165,7 @@ export class TelemetryBridge implements vscode.Disposable {
     }
 
     const flushDeadline = Date.now() + 10_000;
-    while (
-      !signal.aborted &&
-      Date.now() < flushDeadline &&
-      this.eventQueue.hasEvents
-    ) {
+    while (!signal.aborted && Date.now() < flushDeadline && this.eventQueue.hasEvents) {
       await this.flush(signal, true);
     }
   }

@@ -1,20 +1,11 @@
 import * as vscode from 'vscode';
 
-import type { TelemetryEventDto, TouchedSymbol, WorkingTreeChange } from '@devpulse/lib';
-
-export type TelemetryEventType =
-  | 'heartbeat'
-  | 'file_save'
-  | 'file_switch'
-  | 'idle_start'
-  | 'idle_end'
-  | 'session_end'
-  | 'terminal_command'
-  | 'task_run'
-  | 'git_commit'
-  | 'ai_interaction'
-  | 'working_tree'
-  | 'symbol_touch';
+import type {
+  TelemetryEventDto,
+  TelemetryEventType,
+  TouchedSymbol,
+  WorkingTreeChange,
+} from '@devpulse/lib';
 
 export interface EventPartial {
   durationMs?: number | null;
