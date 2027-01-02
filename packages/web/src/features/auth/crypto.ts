@@ -7,8 +7,8 @@ import nacl from 'tweetnacl';
 
 const ARGON_PARAMS = { m: 65_536, t: 3, p: 1, dkLen: 32 };
 
-const INFO_AUTH = utf8ToBytes('Playmanity-v1-auth');
-const INFO_WRAP = utf8ToBytes('Playmanity-v1-wrap');
+const INFO_AUTH = utf8ToBytes('Devpulse-v1-auth');
+const INFO_WRAP = utf8ToBytes('Devpulse-v1-wrap');
 const EMPTY_SALT = new Uint8Array(0);
 const DERIVED_KEY_LENGTH_BYTES = 32;
 
@@ -121,9 +121,7 @@ export class SymmetricCrypto {
   }
 }
 
-export const buildSignupCryptoPayload = async (
-  password: string,
-): Promise<SignupCryptoPayload> => {
+export const buildSignupCryptoPayload = async (password: string): Promise<SignupCryptoPayload> => {
   const salt = toBase64(
     globalThis.crypto.getRandomValues(new Uint8Array(SIGNUP_SALT_LENGTH_BYTES)),
   );

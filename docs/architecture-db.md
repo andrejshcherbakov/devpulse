@@ -120,8 +120,6 @@ erDiagram
     USER_ENCRYPTION {
         varchar id PK
         varchar userId FK
-        text clientPublicKey
-        text serverPrivateKey
         text salt
         text verifier
         text publicKey
@@ -235,7 +233,7 @@ Account, timezone (daily analytics), hourly rate / currency (earnings), LLM prov
 
 ### `user_encryption` (1:1)
 
-SRP salt/verifier and wrapped keys (`clientPublicKey`, `serverPrivateKey`, `publicKey`, `encryptedPrivateKey`, `iv`, `tag`, `protectedKey`, `protectedKeyIV`, `protectedKeyTag`). Separate table so profile queries do not load crypto material.
+SRP salt/verifier and wrapped keys (`publicKey`, `encryptedPrivateKey`, `iv`, `tag`, `protectedKey`, `protectedKeyIV`, `protectedKeyTag`). Separate table so profile queries do not load crypto material.
 
 ### `api_keys`
 
