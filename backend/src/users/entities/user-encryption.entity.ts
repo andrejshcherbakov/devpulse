@@ -11,12 +11,6 @@ export class UserEncryption extends AppBaseEntity<'encryption'> {
   public user!: User;
 
   @Column({ type: 'text', nullable: true })
-  public clientPublicKey: string | null = null;
-
-  @Column({ type: 'text', nullable: true })
-  public serverPrivateKey: string | null = null;
-
-  @Column({ type: 'text', nullable: true })
   public salt: string | null = null;
 
   @Column({ type: 'text', nullable: true })
